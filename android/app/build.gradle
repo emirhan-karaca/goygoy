@@ -90,11 +90,13 @@ tasks.register('nativeNotices') {
         }
         def modules = new TreeMap<String, File>()
         modules["Go " + goOutput(['env', 'GOVERSION']).replaceFirst('^go', '')] = new File(goOutput(['env', 'GOROOT']))
-        def format = '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}{{end}}{{end}}'
+        def format = '{{with .Module}}{{if not .Main}}{{.Path}}|{{.Version}}|{{.Dir}}{{end}}{{end}}'
         goOutput(['list', '-deps', '-f', format, '.']).eachLine { row ->
             if (row) {
-                def (name, path) = row.split('[|]', 2)
-                modules[name] = new File(path)
+                def (module, version, path) = row.split('[|]', 3)
+                // In a source archive Go resolves modules from vendor/ and
+                // reports an empty Module.Dir instead of the cache path.
+                modules["${module} ${version}".toString()] = path ? new File(path) : new File(linkDir, "vendor/${module}")
             }
         }
         def result = new StringBuilder('Goygoy Android — native dependencies\n')
