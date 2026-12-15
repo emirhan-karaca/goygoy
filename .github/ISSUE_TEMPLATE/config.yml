@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Güvenlik açığı bildir
+    url: https://github.com/emirhan-karaca/goygoy/security/advisories/new
+    about: Güvenlik sorunlarını herkese açık issue yerine özel olarak bildir.
+  - name: Kullanım kılavuzu
+    url: https://github.com/emirhan-karaca/goygoy/blob/main/docs/kullanim.md
+    about: Kurulum, aktarım yöntemleri ve sınırlar hakkında ayrıntılı bilgi.
