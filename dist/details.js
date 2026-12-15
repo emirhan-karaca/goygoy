@@ -65,18 +65,34 @@ function renderReport(){
    line('Hafta sonu',count(weekend)+' · %'+pct(weekend,a.total));
  const mk=st.mediaKinds||{};
  const mediaBreak=[['GIF',mk.gif],['Çıkartma',mk.sticker],['Sesli',mk.audio],['Fotoğraf',mk.image],['Video',mk.video]].filter(([,n])=>n>0).map(([k,n])=>fmt(n)+' '+k).join(' · ');
+ const awardList=selfAwards(a);
+ const cloud=a.style.wordCloud||[];
+ const ph=a.style.phrases||{bi:[],tri:[]};
+ const sig=a.signature||[];
+ const phraseRows=pick=>pick.slice(0,5).map(([text,c])=>'<div class="rp-row"><b dir="auto">'+esc(text)+'</b><span>'+fmt(c)+'×</span></div>').join('')||'<small>Henüz yeterli veri yok.</small>';
+ const wordsSection=!podiumMasked&&(cloud.length>=4||ph.bi.length||ph.tri.length||sig.length)?
+   section('Kelimeler',
+     '<div class="report-words">'+
+       (cloud.length>=4?'<div class="report-cloud"><h4>Kelime bulutu</h4>'+cloudWordsHtml(a.style,false,28,true)+'</div>':'')+
+       ((ph.bi.length||ph.tri.length)?'<div class="report-phrases"><h4>Sık kullanılan ifadeler</h4><div class="report-phrase-cols"><div><div class="rp-head">İkili ifadeler</div>'+phraseRows(ph.bi)+'</div><div><div class="rp-head">Üçlü ifadeler</div>'+phraseRows(ph.tri)+'</div></div></div>':'')+
+       (sig.length?'<div class="report-signature"><h4>İmza kelimelerin</h4><div class="sig-chips">'+sig.map(x=>'<span><bdi>'+esc(x.word)+'</bdi><small>'+fmt(x.count)+'×</small></span>').join('')+'</div></div>':'')+
+     '</div>'+
+     '<details><summary>Kelimeler ve unvanlar nasıl belirleniyor?</summary><p>Tek kelimeler ve ikili/üçlü ifadeler her mesajın içinde yan yana geçen kelimelerden sayılır. Bağlaçlar ve dolgu kelimeleri listelerden çıkarılır. İmza kelimeler, bir kişinin diğerlerine göre belirgin biçimde daha sık kullandığı kelimelerdir.</p><p>Unvanlar; çift mesaj, hızlı mesaj serisi, emoji, GIF ve çıkartma, gece yazışması, uzun sessizlik ve grup payı ölçümlerine göre verilir. Eşiği dolduracak verisi olmayan unvanlar gösterilmez.</p></details>'
+   ):'';
  $('report-body').innerHTML=
    '<div class="report-columns">'+
    section('Sohbetler · '+fmt(a.chatCount),podium+
      line('Bire bir',count(directMsgs))+line('Gruplar',count(groupMsgs))+
      (a.groupRole?line('Grup içi rol',esc(groupRoleInfo(a.groupRole,a.personal).title)):''))+
-   section('Yazışma tarzı',line('Sohbet kimliği',esc(archetypeOf(a).title))+line('Metin mesajı',fmt(st.textMsgs))+line('Toplam kelime',fmt(st.totalWords))+
+   section('Yazışma tarzı',line('Sohbet kimliği',esc(archetypeOf(a).title))+
+     (awardList.length?line('Unvanlar',awardList.map(aw=>aw.icon+' '+esc(aw.title)).join(' · ')):'')+
+     line('Metin mesajı',fmt(st.textMsgs))+line('Toplam kelime',fmt(st.totalWords))+
      (!podiumMasked&&st.topWords?.length?line('En sık geçen kelime','<bdi>'+esc(st.topWords[0][0])+'</bdi> · '+fmt(st.topWords[0][1])+' kez'):'')+
      (st.textMsgs?line('Mesaj başına',decFmt.format(st.avgWords)+' kelime')+line('Soru içeren',count(st.questionCount)+' · %'+st.questionPct):'')+
      line('Medya',count(st.mediaCount)+' · %'+st.mediaPct)+
      (mediaBreak?line('Medya dağılımı',mediaBreak):'')+
      (st.curiousChat&&!podiumMasked?line('Soru oranı en yüksek',name(st.curiousChat.label)+'%'+st.curiousChat.rate):''))+
-   '</div>'+
+   '</div>'+wordsSection+
    (a.faces.length?section('Emojiler','<p>'+fmt(a.emojiTypes)+' farklı emoji, toplam '+fmt(a.emojiTotal)+' kullanım.</p><div class="report-faces">'+
      a.faces.map(([face,n])=>'<div><span>'+esc(face)+'</span><b>'+fmt(n)+'</b></div>').join('')+'</div>'):'')+
    ((ix.totalStarters||ix.replyCount||session)?section('Sohbet temposu',

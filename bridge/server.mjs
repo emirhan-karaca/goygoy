@@ -197,6 +197,11 @@ export function createBridgeServer({ session = new WhatsAppSession(), port = Num
           });
         }
 
+        if (req.method === 'POST' && pathname === '/api/wa/search') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, session.searchMessages(body));
+        }
+
         if (req.method === 'POST' && pathname === '/api/wa/import') {
           const body = await readJsonBody(req);
           const payload = session.buildExportPayload({
@@ -277,7 +282,7 @@ export function createBridgeServer({ session = new WhatsAppSession(), port = Num
       });
       res.end(req.method === 'HEAD' ? undefined : content);
     } catch (err) {
-      sendJson(res, err?.statusCode === 413 ? 413 : 500, { error: err?.message || 'Sunucu hatası.' });
+      sendJson(res, err?.statusCode || 500, { error: err?.message || 'Sunucu hatası.' });
     }
   });
 

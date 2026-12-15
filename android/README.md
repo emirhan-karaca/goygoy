@@ -16,7 +16,7 @@ Android 8.0 ve üzeri, ARM64 ve güncel Android System WebView gerekir. Önizlem
 2. Kod oluştuğunda **Kodu kopyala ve WhatsApp’ı aç** düğmesine dokun (kodu bildirim çubuğundan da tek dokunuşla kopyalayabilirsin). Eşleştirme ve senkronizasyon boyunca yerel ön plan servisi bağlantıyı arka planda açık tutar. WhatsApp’ta **Bağlı cihazlar → Cihaz bağla → Telefon numarasıyla bağla** adımlarını izleyip kodu yapıştır. İstek **Chrome (Linux)** olarak görünebilir. Yalnızca kendi başlattığın isteği onayla ve kodu kimseyle paylaşma.
 3. Goygoy’a geri dön (senkronizasyon arka planda tamamlanırsa bildirim alırsın). Ad veya numara ile ara, kişi ve grup filtrelerini kullan. **Tümünü seç** görünen sonuçlardan tarih aralığında mesaj içerenleri seçer. Filtre dışında kalan seçimler korunur.
 4. Gerekirse **Eski mesajları iste** düğmesini kullan. Ek geçmiş istekleri her sohbet için başlangıç gününde durur. WhatsApp ilk eşleştirmede geçmişi kendi paketleriyle gönderir. Uygulama ilk paketlerde başlangıçtan eski mesajları saklamaz. Tarihi sonradan geriye alırsan tekrar geçmiş istemen veya o tarihle yeniden bağlanman gerekebilir.
-5. **Sohbeti aktar** düğmesine dokun. Kendi adını kontrol et ve özeti aç. GIF ve profil fotoğrafını indirebilmek için özet sırasında bağlantıyı açık tut.
+5. **Sohbeti aktar** düğmesine dokun. Kendi adını kontrol et ve özeti aç. GIF ve profil fotoğrafını indirebilmek için özet sırasında bağlantıyı açık tut. Özet ekranındaki **Ara** düğmesiyle aktarılan sohbetlerde tam kelime, “tırnaklı ifade” veya önek* araması yapabilir; sonuçları tarih aralığı ve gönderenle süzebilirsin.
 6. İşin bitince **Toplu seçim → Bağlantıyı kes** ile oturumu kapat. Android uygulamayı sonlandırdıysa WhatsApp’ta **Bağlı cihazlar** listesini kontrol et ve kalmışsa eşleşmeyi kaldır. Goygoy’a aktarılan özeti silmek için **Tümünü temizle** düğmesini kullan.
 
 ## Dosyadan çevrimdışı aktarım
@@ -31,7 +31,8 @@ WhatsApp’ta bir sohbet açıp **⋮ → Diğer → Sohbeti dışa aktar** yolu
 - Bağlı cihaz modunda sohbet sayısı veya 90 MB aktarım eşiği yoktur. Kullanılabilir telefon belleği ve WhatsApp’ın sağladığı veriler pratik sınırları belirler. Ek geçmiş istekleri tek dokunuşta sohbet başına en fazla dört tur, tur başına 100 mesaj ister. Gerekirse tekrar istenebilir.
 - Bir kez görüntülenen medya dışarıda kalır. Bağlı cihazda tek GIF veya çıkartmanın indirme bütçesi 16 MiB. Daha büyük veya indirilemeyen GIF için varsa küçük önizleme kullanılır. Profil fotoğrafları WhatsApp’ın izin verdiği ölçüde görünür.
 - Paylaş düğmesi, oluşturulan PNG’yi uygulamanın özel önbelleğinde tutar ve yalnızca seçtiğin uygulamaya geçici okuma izni verir. Bir günden eski kartlar sonraki açılışta temizlenir. İndir düğmesi Android 10 ve üzerinde kartı depolama izni istemeden `Pictures/Goygoy` galerisine kaydeder. Eski sürümlerde dosya seçici açılır. Dosyaya kaydettiğin veya başka uygulamaya gönderdiğin kopyaları Goygoy silemez.
-- Bağlı cihaz modunda sohbet özetleri doğrudan yerel Go kitaplığında hesaplanır. Ham mesaj satırları WebView’a taşınmaz. GIF ve çıkartmalar için ayrılan geçici indirme önbelleği en fazla 32 MiB tutar.
+- Bağlı cihaz modunda sohbet özetleri doğrudan yerel Go kitaplığında hesaplanır. Ham mesaj satırları WebView'a taşınmaz. GIF ve çıkartmalar için ayrılan geçici indirme önbelleği en fazla 32 MiB tutar.
+- Arşiv araması da cihazda yapılır; sorgular ve sonuçlar diske yazılmaz, oturum kapatıldığında geçici veriler silinir.
 - Bildirim izni, eşleştirme kısayolunu ve arka plan ilerlemesini görmeni sağlar. Eşleştirme kodu bildirim metninde gösterilmez. Kopyalama işlemi için telefonun kilidini aç.
 
 ## Kaynaktan derleme

@@ -410,6 +410,7 @@ public final class MainActivity extends ComponentActivity {
                         dispatchNative(lifecycle, id, raw, false);
                         return;
                     case "status":
+                    case "search":
                     case "chats":
                     case "import":
                         dispatchNative(queries, id, raw, false);

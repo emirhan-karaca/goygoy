@@ -89,8 +89,21 @@ const demo={
   topGifs:[{kind:'gif',count:43,example:true}],topStickers:[],
   questionCount:2350,questionPct:11,
   curiousChat:{label:'Ece',rate:19,count:910},
-  longestSession:{minutes:142,msgs:318,day:Date.UTC(2026,7,17)/86400000,chat:'Ece'}
+  longestSession:{minutes:142,msgs:318,day:Date.UTC(2026,7,17)/86400000,chat:'Ece'},
+  wordCloud:[['tamam',982],['hadi',815],['aynen',567],['yarın',456],['olur',369],['geliyorum',284],['nerede',251],['kahve',226],['tamamdır',214],['buluşalım',188],['bugün',171],['saat',160],['kaçta',147],['geldim',136],['hazır',118],['bakalım',109],['hallederiz',101],['müsait',96],['konuşuruz',88],['görüşürüz',82],['kahvaltı',74],['akşam',68],['gelir',61],['haber',54]],
+  phrases:{
+   bi:[['tamam mı',42],['ne zaman',38],['iyi geceler',31],['kahve içelim',24],['gelir misin',19],['hadi görüşürüz',14]],
+   tri:[['kahve içelim mi',12],['bugün müsait misin',9],['saat kaçta buluşalım',6],['tamam tamam anladım',4],['hadi iyi geceler',3],['yarın görüşürüz mü',2]]
+  }
  },
+ awardMetrics:{doubleTexts:1840,bursts:96,chaosMsgs:3120,ends:312,endMax:840,nightMsgs:6622},
+ signature:[
+  {word:'hallederiz',count:148,others:5,score:2.9},
+  {word:'aynen',count:567,others:84,score:1.9},
+  {word:'buluşalım',count:96,others:11,score:2.4},
+  {word:'kahve',count:226,others:38,score:1.6},
+  {word:'tamamdır',count:118,others:19,score:1.8}
+ ],
  demo:true
 };
 demo.timeline=demo.months.map((count,month)=>({year:demo.year,month,count}));
@@ -112,6 +125,42 @@ function demoDuo(label){
  const myStarters=Math.round(totalStarters*myStartPct/100);
  const peakH=[22,21,23,19][seed];
  const hours=demo.hours.map((v,h)=>Math.max(2,Math.round(v*(total/demo.total)*(h===peakH?1.6:0.9))));
+ const wordCloud=[['hadi',201],['nerede',168],['çay',98],['kahve',74],['olur',68],['geliyorum',64],['tamam',60],['yarın',56],['saat',51],['kaçta',47],['buluşalım',43],['görüşürüz',39],['akşam',35],['geldim',32],['hazır',29],['bugün',26],['bekliyorum',23],['haber',21],['gelir',19],['müsait',17],['konuşuruz',15],['tamamdır',13],['kahvaltı',11],['görüşelim',9]];
+ const phrases={bi:[['ne zaman',18],['kahve içelim',14],['gelir misin',11],['iyi geceler',9],['hadi görüşürüz',7],['sen de gel',5]],tri:[['kahve içelim mi',7],['bugün müsait misin',5],['saat kaçta buluşalım',4],['hadi iyi geceler',3],['yarın görüşürüz mü',2],['sen de gel mi',1]]};
+ const odd=seed%2===1;
+ const profiles={
+  me:{dt:0.17,bursts:0.014,chaos:0.13,emoji:0.58,memes:0.08,ends:odd?0.006:0.022,night:odd?0.2:0.34},
+  a:{dt:0.21,bursts:0.009,chaos:0.06,emoji:0.34,memes:0.12,ends:odd?0.024:0.006,night:odd?0.31:0.12},
+  b:{dt:0.07,bursts:0.016,chaos:0.14,emoji:0.27,memes:0.09,ends:0.006,night:0.08},
+  c:{dt:0.04,bursts:0.005,chaos:0.03,emoji:0.21,memes:0.04,ends:0.003,night:0.05}
+ };
+ const makeMember=(name,t,role,sigWords)=>{
+  const pr=profiles[role];
+  const nightMsgs=Math.round(t*pr.night);
+  const emojiTotal=Math.round(t*pr.emoji);
+  const bursts=role==='c'?0:Math.max(1,Math.round(t*pr.bursts)+(role==='b'?2:0));
+  const offset=seed+role.charCodeAt(0);
+  return {name,total:t,share:Math.round(t*100/total),starters:Math.round(totalStarters*t/total),replyMin:[2,4,6,9][offset%4],replyCount:Math.round(t*0.44),
+   doubleTexts:Math.round(t*pr.dt),bursts,chaosMsgs:Math.round(t*pr.chaos),ends:Math.round(t*pr.ends),endMax:[720,540,360,240][offset%4],
+   nightMsgs,nightShare:Math.round(nightMsgs*100/t),emojiTotal,emojiTypes:Math.max(6,Math.round(emojiTotal*0.035)+seed),memes:Math.round(t*pr.memes),
+   avgWords:[8.4,6.6,7.2,5.4][offset%4],
+   signature:sigWords.map(([word,ratio],i)=>({word,count:Math.max(3,Math.round(t*ratio)),others:[12,28,6,40][(i+seed)%4],score:1.5+i*0.01}))};
+ };
+ let members;
+ if(row.isGroup){
+  const t1=Math.round(other*0.39),t2=Math.round(other*0.34),t3=other-t1-t2;
+  members=[
+   makeMember('Sen',mine,'me',[['aynen',0.09],['hallederiz',0.03],['kahve',0.04]]),
+   makeMember('Ece',t1,'a',[['geldim',0.07],['buluşalım',0.05],['saat',0.04]]),
+   makeMember('Mert',t2,'b',[['nerede',0.08],['geliyorum',0.06],['kaçta',0.05]]),
+   makeMember('Selin',t3,'c',[['tamamdır',0.07],['yarın',0.05],['müsait',0.04]])
+  ];
+ }else{
+  members=[
+   makeMember('Sen',mine,'me',[['hallederiz',0.03],['aynen',0.09],['buluşalım',0.02]]),
+   makeMember(row.label,other,'a',[['kahve',0.04],['nerede',0.03],['geliyorum',0.03]])
+  ];
+ }
  return {
   isDuo:true,demo:true,label:row.label,avatar:row.avatar||null,isGroup:row.isGroup,
   year:demo.year,fromDay:null,toDay:null,customRange:false,personal:true,who:'Sen',
@@ -122,10 +171,11 @@ function demoDuo(label){
   totalStarters,myStarters,myStarterPct:myStartPct,otherStarters:totalStarters-myStarters,
   topStarter:{name:myStartPct>=50?'Sen':row.label,count:Math.max(myStarters,totalStarters-myStarters),pct:Math.max(myStartPct,100-myStartPct)},
   myReplyMin:myReply,myReplyCount:Math.round(mine*0.45),
-  otherReplyMin:otherReply,otherReplyCount:Math.round(other*0.42),
+  otherReplyMin:other,otherReplyCount:Math.round(other*0.42),
   allReplyMin:Math.round((myReply+otherReply)/2),allReplyCount:Math.round(total*0.43),
   longestSession:{minutes:[142,88,116,64][seed],msgs:[318,205,244,128][seed],day:Date.UTC(2026,7,17)/86400000},
-  style:{avgWords:[8.6,6.1,7.2,9.4][seed],mediaCount:Math.round(total*0.14),mediaPct:14,mediaKinds:{gif:Math.round(total*0.02),sticker:Math.round(total*0.03),audio:Math.round(total*0.02),image:Math.round(total*0.05),video:Math.round(total*0.02),other:0},questionCount:Math.round(total*0.13),questionPct:13,topWords:[['hadi',201],['nerede',168],['çay',98],['kahve',74],['olur',68]],topGifs:[{kind:'gif',count:15,example:true}],topStickers:[]}
+  members,
+  style:{avgWords:[8.6,6.1,7.2,9.4][seed],mediaCount:Math.round(total*0.14),mediaPct:14,mediaKinds:{gif:Math.round(total*0.02),sticker:Math.round(total*0.03),audio:Math.round(total*0.02),image:Math.round(total*0.05),video:Math.round(total*0.02),other:0},questionCount:Math.round(total*0.13),questionPct:13,topWords:[['hadi',201],['nerede',168],['çay',98],['kahve',74],['olur',68]],topGifs:[{kind:'gif',count:15,example:true}],topStickers:[],wordCloud,phrases}
  };
 }
 const coverSrc='art/mascot.webp';
@@ -332,6 +382,187 @@ function duoMetrics(d){
  if(d.longestSession)rows.push([formatDuration(d.longestSession.minutes),'en uzun oturum']);
  rows.push([fmt(d.best[1]),'en yoğun gün'],[fmt(d.totalStarters),'başlangıç'],[fmt(d.style.mediaCount),'medya'],[decFmt.format(d.style.avgWords),'ort. kelime']);
  return rows.slice(0,6);
+}
+
+// ---- Awards, signature words, phrases and word cloud ----
+const AWARDS={
+ 'mvp':{title:'MVP',icon:'🏆'},
+ 'double-ceo':{title:'Çift Mesaj CEO’su',icon:'👑'},
+ 'chaos':{title:'Kaos Bakanı',icon:'🌀'},
+ 'emoji':{title:'Emoji Ekonomisti',icon:'📊'},
+ 'meme':{title:'Meme Lord',icon:'🖼️'},
+ 'night':{title:'Gece Kuşu',icon:'🦉'},
+ 'killer':{title:'Sohbet Katili',icon:'🤫'},
+ 'ghost':{title:'Hayalet',icon:'👻'}
+};
+const AWARD_ORDER=['mvp','double-ceo','chaos','emoji','meme','night','killer','ghost'];
+const MASK_CLOUD=[['••••••',10],['•••••',9],['••••',8],['•••',7],['•••••',7],['••••',6],['•••',5],['••••',5],['•••',4],['••',4],['•••',3],['••',3]];
+const wordCloudCollator=new Intl.Collator('tr');
+function award(id,note,detail){const a=AWARDS[id];return {id,title:a.title,icon:a.icon,note,detail:detail||note};}
+function selfAwards(a){
+ const total=a.total||0,m=a.awardMetrics||{},st=a.style||{};
+ if(total<5)return [];
+ const list=[];
+ const dt=m.doubleTexts||0;
+ if(dt>=5&&dt/total>=0.05)list.push(award('double-ceo',fmt(dt)+' çift mesaj'));
+ const bursts=m.bursts||0,chaos=m.chaosMsgs||0;
+ if(bursts>=2&&chaos>=10&&chaos/total>=0.08)list.push(award('chaos',fmt(bursts)+' hızlı seri',fmt(bursts)+' hızlı seri · '+fmt(chaos)+' mesaj'));
+ const emojiTotal=a.emojiTotal||0,textMsgs=st.textMsgs||0;
+ if(emojiTotal>=10&&textMsgs>0&&emojiTotal/textMsgs>=0.2&&(a.emojiTypes||0)>=2)list.push(award('emoji',fmt(emojiTotal)+' emoji · '+fmt(a.emojiTypes)+' çeşit'));
+ const mk=st.mediaKinds||{},memes=(mk.gif||0)+(mk.sticker||0);
+ if(memes>=8&&memes/total>=0.02)list.push(award('meme',fmt(memes)+' GIF & çıkartma'));
+ const night=m.nightMsgs||0;
+ if(night>=5&&night/total>=0.2)list.push(award('night','%'+pct(night,total)+' gece mesajı'));
+ const ends=m.ends||0;
+ if(ends>=5)list.push(award('killer',fmt(ends)+' uzun sessizlik','En uzunu '+formatDuration(m.endMax||0)));
+ return list;
+}
+function memberAwards(d){
+ const members=(d.members||[]).filter(m=>m&&m.total>0);
+ if(members.length<2)return [];
+ const total=d.total||0;
+ const isGroup=Boolean(d.isGroup)&&members.length>=3;
+ const choose=score=>{let best=null,bv=0;for(const m of members){const v=score(m);if(v>bv){best=m;bv=v;}}return best?{m:best,v:bv}:null;};
+ const hits={};
+ if(isGroup&&total>=8&&members[0].total>=3)hits.mvp={m:members[0],v:members[0].total};
+ const dbl=choose(m=>(m.doubleTexts||0)>=3?m.doubleTexts:0);if(dbl)hits['double-ceo']=dbl;
+ const chaos=choose(m=>((m.bursts||0)>=1&&(m.chaosMsgs||0)>=4)?m.chaosMsgs:0);if(chaos)hits.chaos=chaos;
+ const emoji=choose(m=>(m.emojiTotal||0)>=5?m.emojiTotal:0);if(emoji)hits.emoji=emoji;
+ const meme=choose(m=>(m.memes||0)>=1?m.memes:0);if(meme)hits.meme=meme;
+ const night=choose(m=>(m.total>=5&&(m.nightMsgs||0)>=3)?m.nightMsgs/m.total:0);if(night&&pct(night.m.nightMsgs,night.m.total)>=20)hits.night=night;
+ const killer=choose(m=>(m.ends||0)>=2?m.ends:0);if(killer)hits.killer=killer;
+ if(isGroup&&total>=12){
+   let ghost=null;for(const m of members)if(!ghost||m.total<ghost.total)ghost=m;
+   if(ghost&&ghost.total<members[0].total)hits.ghost={m:ghost,v:ghost.total};
+ }
+ const list=[];
+ for(const id of AWARD_ORDER){
+   const hit=hits[id];if(!hit)continue;
+   const m=hit.m;let note='',detail='';
+   if(id==='mvp'||id==='ghost'){note=fmt(m.total)+' mesaj · %'+pct(m.total,total)+' pay';}
+   else if(id==='double-ceo'){note=fmt(m.doubleTexts||0)+' çift mesaj';}
+   else if(id==='chaos'){note=fmt(m.bursts||0)+' hızlı seri';detail=fmt(m.bursts||0)+' hızlı seri · '+fmt(m.chaosMsgs||0)+' mesaj';}
+   else if(id==='emoji'){note=fmt(m.emojiTotal||0)+' emoji · '+fmt(m.emojiTypes||0)+' çeşit';}
+   else if(id==='meme'){note=fmt(m.memes||0)+' GIF & çıkartma';}
+   else if(id==='night'){note='%'+pct(m.nightMsgs||0,m.total)+' gece mesajı';}
+   else if(id==='killer'){note=fmt(m.ends||0)+' uzun sessizlik';detail='En uzunu '+formatDuration(m.endMax||0);}
+   const item=award(id,note,detail);item.winner=m.name;item.value=hit.v;list.push(item);
+ }
+ return list;
+}
+function memberLabel(name,d,masked,members){
+ if(d.personal&&d.who&&name===d.who)return 'Sen';
+ if(!masked)return name;
+ if(!d.isGroup&&d.who)return 'Karşı taraf';
+ const list=members||d.members||[];
+ const i=list.findIndex(m=>m.name===name);
+ return i>=0?'Katılımcı #'+(i+1):'Katılımcı';
+}
+function topPhrases(st,limit=5){
+ const ph=st?.phrases||{};
+ const items=[...(ph.bi||[]).map(([text,count])=>({text,count,kind:'bi'})),...(ph.tri||[]).map(([text,count])=>({text,count,kind:'tri'}))];
+ items.sort((a,b)=>b.count-a.count||wordCloudCollator.compare(a.text,b.text)||(a.kind===b.kind?0:a.kind==='bi'?-1:1));
+ return items.slice(0,limit);
+}
+function cloudWordsHtml(st,masked,limit=24,report=false){
+ const src=masked?MASK_CLOUD:(st?.wordCloud||[]).slice(0,limit);
+ if(!src.length)return '';
+ const max=src[0]?.[1]||1;
+ return '<div class="cloud-words'+(report?' report':'')+'">'+src.map(([w,n],i)=>{
+   const r=max?Math.pow(n/max,0.72):0;
+   const chars=Math.max(4,Array.from(w).length);
+   const size=report?(0.86+r*0.95).toFixed(2)+'rem':masked?Math.min(7.2+r*5.1,64/chars).toFixed(2)+'cqw':Math.min(4.8+r*4.7,66/chars).toFixed(2)+'cqw';
+   return '<bdi class="cw cw-t'+(i%4)+(i===0?' top':'')+'" style="--s:'+size+';--i:'+i+'">'+esc(w)+'</bdi>';
+ }).join('')+'</div>';
+}
+function phraseKindLabel(kind){return kind==='tri'?'3 kelimelik':'2 kelimelik';}
+function phraseCard(make,st,masked,personal){
+ const all=topPhrases(st,5);
+ if(all.length<2)return;
+ const caption=personal?'En sık kullandığın ifadeler':'En sık kullanılan ifadeler';
+ const top=all[0],rest=all.slice(1);
+ const hide=s=>s.split(' ').map(()=>'••••').join(' ');
+ const topTxt=masked?'•••• ••••':top.text;
+ const line=masked?'Kelimeleri görmek için göz simgesine dokun.':personal?'En sık kurduğun '+phraseKindLabel(top.kind)+' ifade.':phraseKindLabel(top.kind)+' ifade '+fmt(top.count)+' kez tekrar etmiş.';
+ const size=Math.min(12.5,Math.max(5.2,88/Array.from(topTxt).length));
+ make('En sık kullanılan ifadeler','phrases',
+   '<div class="lead">'+caption+'</div>'+
+   '<div class="phrase-hero"><span class="quote-mark" aria-hidden="true">“</span><bdi style="font-size:'+size+'cqw">'+esc(topTxt)+'</bdi><span class="phrase-count">'+fmt(top.count)+'×</span><small>'+phraseKindLabel(top.kind)+' ifade</small></div>'+
+   '<div class="sub">'+line+'</div>',
+   motif+sparkle+'<div class="phrase-list">'+rest.map((it,i)=>{
+     const txt=masked?hide(it.text):it.text;
+     return '<div class="phrase-row"><span class="phrase-rank">'+(i+2)+'</span><div><bdi>'+esc(txt)+'</bdi><small>'+phraseKindLabel(it.kind)+'</small></div><em>'+fmt(it.count)+'×</em></div>';
+   }).join('')+'</div>',
+   {eyebrow:caption,hero:topTxt,follow:fmt(top.count)+' kez',sub:line,
+    list:rest.map(it=>[masked?hide(it.text):it.text,fmt(it.count)+'×'])});
+}
+function cloudCard(make,st,masked,personal){
+ const words=st?.wordCloud||[];
+ if(words.length<4)return;
+ const caption=personal?'Kelime bulutun':'Kelime bulutu';
+ const sub=masked?'Kelimeleri görmek için göz simgesine dokun.':personal?'En sık yazdığın kelimeler; ne kadar büyükse o kadar sık.':'En sık geçen kelimeler; ne kadar büyükse o kadar sık.';
+ make('Kelime bulutu','cloud',
+   '<div class="lead">'+caption+'</div><div class="sub cloud-sub">'+sub+'</div>',
+   motif+sparkle+'<div class="cloud-panel">'+cloudWordsHtml(st,masked,24)+'</div>',
+   {eyebrow:caption,sub,cloud:masked?MASK_CLOUD:words.slice(0,24)});
+}
+function selfSignatureCard(make,a,masked,me){
+ const sig=a.signature||[];
+ if(sig.length<2)return;
+ const caption=me?'İmza kelimelerin':'İmza kelimeler';
+ const top=sig[0],rest=sig.slice(1);
+ const topWord=masked?'••••':top.word;
+ const line=masked?'Kelimeleri görmek için göz simgesine dokun.':me?'Senin daha sık kullandığın kelimeler.':'Bu kişiye özel kelimeler.';
+ const size=Math.min(13,Math.max(6,96/Array.from(topWord).length));
+ const otherNote=s=>masked?'Sana özel':(s.others>0?'Diğerleri '+fmt(s.others)+'×':'Sadece sende');
+ make(me?'İmza kelimelerin':'İmza kelimeler','signature',
+   '<div class="lead">'+caption+'</div>'+
+   '<div class="sig-hero"><bdi style="font-size:'+size+'cqw">'+esc(topWord)+'</bdi><span>'+fmt(top.count)+'×</span></div>'+
+   '<div class="sub">'+line+'</div>',
+   motif+sparkle+'<div class="sig-list">'+rest.map((s,i)=>'<div class="sig-row"><span class="sig-rank">'+(i+2)+'</span><div><bdi>'+esc(masked?'••••':s.word)+'</bdi><small>'+otherNote(s)+'</small></div><em>'+fmt(s.count)+'×</em></div>').join('')+'</div>',
+   {eyebrow:caption,hero:topWord,follow:fmt(top.count)+' kez',sub:line,
+    list:rest.map(s=>[masked?'••••':s.word,fmt(s.count)+'×'])});
+}
+function duoSignatureCard(make,d,masked){
+ const members=(d.members||[]).filter(m=>(m.signature||[]).length).slice(0,3);
+ if(members.length<2)return;
+ const caption='İmza kelimeleriniz';
+ const line='Her kişinin kendine özgü kelimeleri.';
+ const rows=members.map(m=>{
+   const who=memberLabel(m.name,d,masked,d.members);
+   const words=(m.signature||[]).slice(0,3);
+   return '<div class="sig-person"><div class="sig-who"><b dir="auto">'+esc(who)+'</b><small>'+fmt(m.total)+' mesaj</small></div><div class="sig-chips">'+words.map(w=>'<span><bdi>'+esc(masked?'••••':w.word)+'</bdi><small>'+fmt(w.count)+'×</small></span>').join('')+'</div></div>';
+ }).join('');
+ make('İmza kelimeleriniz','signature signature-duo',
+   '<div class="lead">'+caption+'</div><div class="sub">'+line+'</div>',
+   motif+sparkle+'<div class="sig-people">'+rows+'</div>',
+   {eyebrow:caption,sub:line,
+    signature:members.map(m=>({name:memberLabel(m.name,d,masked,d.members),words:(m.signature||[]).slice(0,3).map(w=>[masked?'••••':w.word,fmt(w.count)+'×'])})),
+   });
+}
+function selfAwardsCard(make,a,masked,me){
+ const list=selfAwards(a);
+ if(list.length<2)return;
+ const caption=me?'Ödül dolabın':'Sohbet ödülleri';
+ const sub=me?'Bu yıl kazandığın unvanlar':'Bu sohbetin öne çıkan unvanları';
+ const rows=list.map(aw=>'<div class="award-row"><span class="award-ico" aria-hidden="true">'+aw.icon+'</span><div class="award-txt"><b>'+esc(aw.title)+'</b><small>'+esc(aw.note)+'</small></div><span class="award-mark" aria-hidden="true">'+icon('star','')+'</span></div>').join('');
+ make(caption,'awards',
+   '<div class="lead">'+caption+'</div><div class="sub">'+sub+'</div>',
+   motif+sparkle+'<div class="award-list">'+rows+'</div>',
+   {eyebrow:caption,sub,awards:list.map(aw=>({icon:aw.icon,title:aw.title,note:aw.note})),awardsSelf:true});
+}
+function memberAwardsCard(make,d,masked){
+ const list=memberAwards(d);
+ if(list.length<2)return;
+ const group=Boolean(d.isGroup)&&(d.members||[]).filter(m=>m&&m.total>0).length>=3;
+ const title=group?'Grup ödülleri':'İkili ödüller';
+ const sub=group?'Grubun yıldızları':'İkinizin kazandığı unvanlar';
+ const withName=list.map(aw=>({...aw,who:memberLabel(aw.winner,d,masked,d.members)}));
+ const rows=withName.map(aw=>'<div class="award-row"><span class="award-ico" aria-hidden="true">'+aw.icon+'</span><div class="award-txt"><b>'+esc(aw.title)+'</b><small>'+esc(aw.note)+'</small></div><span class="award-who" dir="auto">'+esc(aw.who)+'</span></div>').join('');
+ make(title,group?'awards awards-group':'awards awards-duo',
+   '<div class="lead">'+title+'</div><div class="sub">'+sub+'</div>',
+   motif+sparkle+'<div class="award-list">'+rows+'</div>',
+   {eyebrow:title,sub,awards:withName.map(aw=>({icon:aw.icon,title:aw.title,note:aw.note,winner:aw.who})),awardsSelf:false});
 }
 
 function slides(a,masked=false,filter='all'){
@@ -602,6 +833,9 @@ function slides(a,masked=false,filter='all'){
      {eyebrow:'İletişim tarzın',hero:styleTitle(st),stats:[[lenVal,'ort. mesaj'],['%'+st.mediaPct,'medya/sesli'],['%'+st.questionPct,'soru oranı'],[sesVal,st.longestSession?'en uzun oturum':'aktif gün']]});
 
    wordCard(make,st,masked,me);
+   phraseCard(make,st,masked,me);
+   cloudCard(make,st,masked,me);
+   selfSignatureCard(make,a,masked,me);
    mediaCard(make,st,masked);
  }
 
@@ -640,6 +874,8 @@ function slides(a,masked=false,filter='all'){
    '<div class="arch-traits">'+arch.traits.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>'+
    sparkle,
    {eyebrow:me?'Sohbet kimliğin':'Sohbet kimliği',hero:arch.title,sub:arch.tagline,traits:arch.traits});
+
+ selfAwardsCard(make,a,masked,me);
 
  const fourthVal=ix&&ix.replyMedianMin!==null?esc(formatDuration(ix.replyMedianMin)):activeAverage(a);
  const fourthLbl=ix&&ix.replyMedianMin!==null?'medyan yanıt':'günlük ort.';
@@ -697,6 +933,9 @@ function duoSlides(d,masked=false){
    {eyebrow:'Ortak zirve saatiniz',hero:pad(d.peakHour),sub:d.longestSession?'En uzun oturum · '+sesPlain:'Günlük ortalama · '+activeAverage(d)+' mesaj',bars:d.hours,axis:['00:00','23:59']});
 
  wordCard(make,d.style,masked,false);
+ phraseCard(make,d.style,masked,false);
+ cloudCard(make,d.style,masked,false);
+ duoSignatureCard(make,d,masked);
  mediaCard(make,d.style,masked);
  if(d.faces.length){
    make('Ortak emojiniz','lime',
@@ -705,6 +944,8 @@ function duoSlides(d,masked=false){
      motif+'<div class="faces">'+d.faces.slice(1).map(([e,n])=>'<div>'+esc(e)+'<small>'+fmt(n)+'</small></div>').join('')+'</div>',
      {eyebrow:'Bu sohbetin emojisi',hero:d.faces[0][0],follow:fmt(d.faces[0][1])+' kez'});
  }
+
+ memberAwardsCard(make,d,masked);
 
  make('Arkadaş kartı','final',
    lead(esc(pairTitle))+big(fmt(d.total))+lead('mesaj birlikte'),

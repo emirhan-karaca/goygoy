@@ -3,6 +3,8 @@
 function createGoygoy() {
   const LIMIT = 40 * 1024 * 1024;
   const STARTER_GAP_MIN = 60, SESSION_GAP_MIN = 10;
+  const DOUBLE_TEXT_GAP_MIN = 5, BURST_GAP_MIN = 2, BURST_MIN_MSGS = 4;
+  const NGRAM_MAX_WORD = 24, NGRAM_MAX_LEN = 48;
   const emoji = /(?:\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?)*)/gu;
   const stamp = /^\s*\[?(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})(?:,|\s)+(?:(ÖÖ|ÖS|[AP]\.?M\.?)\s*)?(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*(ÖÖ|ÖS|[AP]\.?M\.?)?\s*\]?\s*(?:[-–—]\s*)?(.*)$/i;
   const replaceMark = /[\u0000\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\uFEFF]/g;
@@ -57,11 +59,25 @@ function createGoygoy() {
   }
   function countWords(s,day){
     const words=s.replace(urlRe,' ').match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu)||[];
+    let seq=null;
     for(const token of words){
       // Do not surface numbers, identifiers or very long tokens on a shareable card.
       if(token.length>64 || /\p{N}/u.test(token))continue;
       const word=token.normalize('NFC').replace(/’/g,"'").toLocaleLowerCase('tr');
       inc(day.words??=new Map(),word);
+      if(word.length>=2&&word.length<=NGRAM_MAX_WORD)(seq??=[]).push(word);
+    }
+    if(seq){
+      for(let i=0;i<seq.length;i++){
+        if(i+1<seq.length){
+          const phrase=seq[i]+' '+seq[i+1];
+          if(phrase.length<=NGRAM_MAX_LEN)inc(day.bg??=new Map(),phrase);
+        }
+        if(i+2<seq.length){
+          const phrase=seq[i]+' '+seq[i+1]+' '+seq[i+2];
+          if(phrase.length<=NGRAM_MAX_LEN)inc(day.tg??=new Map(),phrase);
+        }
+      }
     }
     return words.length;
   }
@@ -75,22 +91,58 @@ function createGoygoy() {
     'the and for that this with you are was were have has had not but from they your all can will just like what when where who how why to of in is it on at by an as be or if so do my me we us she him her '+
     'medya dahil edilmedi omitted silindi image video audio sticker document attached file dosya ekli mesaj mesajı'
   ).split(' '));
-  function wordLeaders(words){
+  function wordLeaders(words,limit=5){
     function rankPool(filterStops){
       const top=[];
       const collator=new Intl.Collator('tr');
       for(const item of words){
         if(filterStops&&(item[0].length<2||STOP_WORDS.has(item[0])))continue;
-        if(top.length===5&&top[4][1]>item[1])continue;
+        if(top.length===limit&&top[limit-1][1]>item[1])continue;
         const i=top.findIndex(([w,n])=>item[1]>n||(item[1]===n&&collator.compare(item[0],w)<0));
         if(i!==-1)top.splice(i,0,item);
         else top.push(item);
-        if(top.length>5)top.pop();
+        if(top.length>limit)top.pop();
       }
       return top;
     }
     const clean=rankPool(true);
     return clean.length?clean:rankPool(false);
+  }
+  function phraseLeaders(bigrams,trigrams,limit=6){
+    const collator=new Intl.Collator('tr');
+    const pick=map=>{
+      const top=[];
+      for(const item of map){
+        if(item[0].split(' ').every(w=>STOP_WORDS.has(w)))continue;
+        if(top.length===limit&&top[limit-1][1]>item[1])continue;
+        const i=top.findIndex(([w,n])=>item[1]>n||(item[1]===n&&collator.compare(item[0],w)<0));
+        if(i!==-1)top.splice(i,0,item);
+        else top.push(item);
+        if(top.length>limit)top.pop();
+      }
+      return top;
+    };
+    return {bi:pick(bigrams),tri:pick(trigrams)};
+  }
+  const trCollator=new Intl.Collator('tr');
+  function mapSizeTotal(map){let n=0;if(map)for(const v of map.values())n+=v;return n;}
+  // Words a person uses disproportionately more often than everyone else (log-odds with Laplace smoothing).
+  function signatureWords(myWords,allWords,myTotal,allTotal,limit=5){
+    const otherTotal=allTotal-myTotal;
+    if(!myWords||!allWords||myTotal<=0||otherTotal<=0)return [];
+    const top=[];
+    for(const [word,c] of myWords){
+      if(c<2||word.length<3||STOP_WORDS.has(word))continue;
+      const co=(allWords.get(word)||0)-c;
+      const score=Math.log((c+0.5)/(myTotal-c+0.5))-Math.log((co+0.5)/(otherTotal-co+0.5));
+      if(top.length===limit&&top[limit-1].score>score)continue;
+      const i=top.findIndex(x=>score>x.score||(score===x.score&&(c>x.count||(c===x.count&&trCollator.compare(word,x.word)<0))));
+      const item={word,count:c,others:co,score};
+      if(i!==-1)top.splice(i,0,item);
+      else top.push(item);
+      if(top.length>limit)top.pop();
+    }
+    return top;
   }
   function attachment(body){
     return body.trim().match(/^(?:<\s*(?:attached|ekli|dosya ekli):\s*([^<>]+)>|(.+?)\s*\((?:dosya ekli|file attached)\))$/i)?.slice(1).find(Boolean)?.trim();
@@ -154,8 +206,15 @@ function createGoygoy() {
     const years=new Map(), sessions=[], dailyBest=new Map(), allSenders=new Set();
     let last=null,lastDay=null,lastWasMedia=false,lastHadQ=false;
     let total=0,bad=0,normalDate=false,minDay=Infinity,maxDay=-Infinity;
-    let prevTsMin=null, prevSender=null, curSession=null;
+    let prevTsMin=null, prevSender=null, prevDr=null, curSession=null, burstLen=0, burstDr=null;
 
+    function closeBurst() {
+      if(burstLen>=BURST_MIN_MSGS && burstDr){
+        burstDr.bc=(burstDr.bc||0)+1;
+        burstDr.cm=(burstDr.cm||0)+burstLen;
+      }
+      burstLen=0;burstDr=null;
+    }
     function flushSession() {
       if(!curSession) return;
       if(curSession.length>1){
@@ -211,7 +270,7 @@ function createGoygoy() {
 
       const inRange=(minFilter===null||dayNum>=minFilter)&&(maxFilter===null||dayNum<=maxFilter);
       if(!inRange){
-        flushSession();prevTsMin=null;prevSender=null;
+        flushSession();closeBurst();prevTsMin=null;prevSender=null;prevDr=null;
         continue;
       }
       const gap=prevTsMin!==null && tsMin>=prevTsMin ? tsMin-prevTsMin : null;
@@ -229,6 +288,7 @@ function createGoygoy() {
       part.msgs++;
       part.people.add(name);
 
+      const prevWho=prevSender, prevRec=prevDr, prevGap=gap;
       const continuesPreviousDay=!isStarter && Math.floor(prevTsMin/1440)<dayNum;
       prevTsMin=tsMin;
       prevSender=name;
@@ -247,6 +307,17 @@ function createGoygoy() {
         dayRec={c:0,m:month-1,h:{},f:null,w:0,ch:0,tc:0,me:0,mk:null,q:0,st:0,rb:null};
         a.daily.set(dayNum,dayRec);
       }
+      // Conversation rhythm signals: double texts, rapid cascades and who ends a long silence.
+      if(prevGap!==null){
+        if(prevWho===name&&prevGap<=DOUBLE_TEXT_GAP_MIN&&prevRec)prevRec.dt=(prevRec.dt||0)+1;
+        if(prevGap>=STARTER_GAP_MIN&&prevRec){
+          prevRec.en=(prevRec.en||0)+1;
+          if(prevGap>(prevRec.em||0))prevRec.em=prevGap;
+        }
+      }
+      if(prevGap!==null&&prevWho===name&&prevGap<=BURST_GAP_MIN){burstLen++;burstDr=dayRec;}
+      else{closeBurst();burstLen=1;burstDr=dayRec;}
+      prevDr=dayRec;
       dayRec.c++;
       dayRec.h[hour]=(dayRec.h[hour]||0)+1;
       if(isStarter)dayRec.st++;
@@ -282,7 +353,7 @@ function createGoygoy() {
       collectFaces(a,body,dayRec);
       last=a;lastDay=dayRec;
     }
-    flushSession();
+    flushSession();closeBurst();
     if(!total)throw Error('WhatsApp mesajı bulunamadı. Medyasız dışa aktarımı ve tarih biçimini kontrol et.');
     for(const winners of dailyBest.values()){
       for(const part of new Set(winners.values()))sessions.push([part]);
@@ -300,10 +371,12 @@ function createGoygoy() {
   // Merge only after applying the sender and date filters. A global winner
   // can be outside the most-used items of every individual chat.
   function highlights(){
-    const words=new Map(), media=new Map();
+    const words=new Map(), media=new Map(), bigrams=new Map(), trigrams=new Map();
     return {
       collect(dr){
         if(dr.words)for(const [w,n] of dr.words)inc(words,w,n);
+        if(dr.bg)for(const [w,n] of dr.bg)inc(bigrams,w,n);
+        if(dr.tg)for(const [w,n] of dr.tg)inc(trigrams,w,n);
         if(dr.mediaIds)for(const [id,n] of dr.mediaIds)inc(media,id,n);
       },
       finish(chats){
@@ -316,7 +389,7 @@ function createGoygoy() {
         }
         const winners=kind=>rank(media).filter(([id])=>id.startsWith(kind+':')).slice(0,4)
           .map(([id,count])=>({id,count,kind,thumb:meta.get(id)?.thumb||null,asset:meta.get(id)?.asset}));
-        return {topWords:wordLeaders(words),topGifs:winners('gif'),topStickers:winners('sticker')};
+        return {topWords:wordLeaders(words),wordCloud:wordLeaders([...words].filter(([w])=>w.length<=20),30),phrases:phraseLeaders(bigrams,trigrams),topGifs:winners('gif'),topStickers:winners('sticker'),allWords:words};
       }
     };
   }
@@ -348,6 +421,7 @@ function createGoygoy() {
     const mediaKinds={gif:0,sticker:0,audio:0,image:0,video:0,other:0};
     const chatQuestions=[], chatMeta=[];
     let longestSession=null;
+    let doubleTexts=0, bursts=0, chaosMsgs=0, ends=0, endMax=0, otherWords=null;
 
     // Group-specific aggregates for "Grup İçi Rolün"
     let grpChats=0, grpMyMsgs=0, grpAllMsgs=0, grpMedia=0, grpQ=0, grpText=0, grpStarters=0, grpMyStarters=0, grpReplyCount=0;
@@ -380,7 +454,10 @@ function createGoygoy() {
             chatAllQty+=dr.c;
             const boundary=d===firstAllowed && dr.carry;
             senderStarters+=dr.st+(boundary?1:0);
-            if(who!==null && who!==name)continue;
+            if(who!==null && who!==name){
+              if(dr.words)for(const [w,n] of dr.words)inc(otherWords??=new Map(),w,n);
+              continue;
+            }
             qty+=dr.c;stats.total+=dr.c;
             stats.months[dr.m]+=dr.c;
             const mk=yr*12+dr.m;
@@ -398,6 +475,8 @@ function createGoygoy() {
             }
             if(dr.f)for(const [f,n] of dr.f)inc(stats.faces,f,n);
             favorites.collect(dr);
+            doubleTexts+=dr.dt||0;bursts+=dr.bc||0;chaosMsgs+=dr.cm||0;ends+=dr.en||0;
+            if((dr.em||0)>endMax)endMax=dr.em;
             totalWords+=dr.w||0;chatWords+=dr.w||0;
             totalChars+=dr.ch||0;
             textMsgs+=dr.tc||0;
@@ -570,6 +649,16 @@ function createGoygoy() {
       replyCount
     };
 
+    const {allWords:favWords,...favFields}=favorites.finish(chats);
+    let signature=null;
+    if(who!==null&&otherWords){
+      const all=new Map(favWords);
+      for(const [w,n] of otherWords)inc(all,w,n);
+      const found=signatureWords(favWords,all,mapSizeTotal(favWords),mapSizeTotal(all),5);
+      if(found.length)signature=found;
+    }
+    const nightMsgs=stats.hours[22]+stats.hours[23]+stats.hours[0]+stats.hours[1]+stats.hours[2]+stats.hours[3]+stats.hours[4]+stats.hours[5];
+    const awardMetrics={doubleTexts,bursts,chaosMsgs,ends,endMax,nightMsgs};
     const style={
       totalWords,textMsgs,
       avgWords:textMsgs?Math.round((totalWords/textMsgs)*10)/10:0,
@@ -577,7 +666,7 @@ function createGoygoy() {
       mediaCount:mediaMsgs,
       mediaPct:stats.total?Math.round((mediaMsgs/stats.total)*100):0,
       mediaKinds,
-      ...favorites.finish(chats),
+      ...favFields,
       questionCount:questionMsgs,
       questionPct:textMsgs?Math.round((questionMsgs/textMsgs)*100):0,
       curiousChat,
@@ -666,7 +755,7 @@ function createGoygoy() {
       emojiTotal,emojiTypes:stats.faces.size,firstDay:activeDays[0],lastDay:activeDays.at(-1),
       top,podium,topChat,bestChat,quietWeek,groupRole,faces:rank(stats.faces).slice(0,5),streak,end,
       best,days:stats.days.size,
-      interactions,style
+      interactions,style,awardMetrics,signature
     };
   }
 
@@ -698,7 +787,8 @@ function createGoygoy() {
     for(const [,rows] of yearIter){
       for(const [name,v] of rows){
         let s=bySender.get(name);
-        if(!s){s={name,total:0,starters:0,replyBins:Array(STARTER_GAP_MIN).fill(0),replyCount:0,words:0,text:0,media:0,q:0};bySender.set(name,s);}
+        if(!s){s={name,total:0,starters:0,replyBins:Array(STARTER_GAP_MIN).fill(0),replyCount:0,words:0,text:0,media:0,q:0,
+          doubleTexts:0,bursts:0,chaosMsgs:0,ends:0,endMax:0,nightMsgs:0,emojiTotal:0,emojiSet:null,memes:0,wordCounts:null};bySender.set(name,s);}
         for(const [d,dr] of v.daily){
           if(!useYearFastPath){
             if(fromDay!==null&&d<fromDay)continue;
@@ -708,9 +798,13 @@ function createGoygoy() {
           s.total+=dr.c;total+=dr.c;
           s.starters+=(dr.st||0)+(boundary?1:0);
           inc(days,d,dr.c);
-          for(const h in dr.h)hours[+h]+=dr.h[h];
-          if(dr.f)for(const [f,n] of dr.f)inc(faces,f,n);
+          for(const h in dr.h){hours[+h]+=dr.h[h];if(+h>=22||+h<6)s.nightMsgs+=dr.h[h];}
+          if(dr.f){for(const [f,n] of dr.f){inc(faces,f,n);s.emojiTotal+=n;(s.emojiSet??=new Set()).add(f);}}
           favorites.collect(dr);
+          if(dr.dt)s.doubleTexts+=dr.dt;if(dr.bc)s.bursts+=dr.bc;if(dr.cm)s.chaosMsgs+=dr.cm;
+          if(dr.en)s.ends+=dr.en;if((dr.em||0)>s.endMax)s.endMax=dr.em;
+          if(dr.mk)s.memes+=(dr.mk.gif||0)+(dr.mk.sticker||0);
+          if(dr.words)for(const [w,n] of dr.words)inc(s.wordCounts??=new Map(),w,n);
           s.words+=dr.w||0;totalWords+=dr.w||0;
           s.text+=dr.tc||0;textMsgs+=dr.tc||0;
           s.media+=dr.me||0;mediaMsgs+=dr.me||0;
@@ -773,6 +867,21 @@ function createGoygoy() {
     const yearLabel=!isRange?singleYear:(startYear===endYear?startYear:(startYear&&endYear?startYear+'–'+endYear:(endYear||startYear||new Date().getFullYear())));
     const customRange=Boolean(isRange&&!fullCalendarYear&&(fromDay!==null||toDay!==null));
 
+    // Every participant gets their own stat line, signature words and award inputs.
+    const allWordCounts=new Map();
+    for(const p of participants)if(p.wordCounts)for(const [w,n] of p.wordCounts)inc(allWordCounts,w,n);
+    const allTokens=mapSizeTotal(allWordCounts);
+    const members=participants.map(p=>({
+      name:p.name,total:p.total,share:total?Math.round((p.total/total)*100):0,
+      starters:p.starters,replyMin:medianFromBins(p.replyBins),replyCount:p.replyCount,
+      doubleTexts:p.doubleTexts,bursts:p.bursts,chaosMsgs:p.chaosMsgs,ends:p.ends,endMax:p.endMax,
+      nightMsgs:p.nightMsgs,nightShare:p.total?Math.round((p.nightMsgs/p.total)*100):0,
+      emojiTotal:p.emojiTotal,emojiTypes:p.emojiSet?p.emojiSet.size:0,memes:p.memes,
+      avgWords:p.text?Math.round((p.words/p.text)*10)/10:0,
+      signature:signatureWords(p.wordCounts,allWordCounts,mapSizeTotal(p.wordCounts),allTokens,5)
+    }));
+    const {allWords:_chatWordMap,...chatFavFields}=favorites.finish([chat]);
+
     return {
       isDuo:true,label,jid:chat.jid||null,avatar:chat.avatar||null,isGroup,
       year:yearLabel,fromDay,toDay,customRange,personal:who!==null,who,
@@ -793,12 +902,13 @@ function createGoygoy() {
       allReplyMin:medianFromBins(allReplyBins),
       allReplyCount,
       participants:participants.slice(0,5).map(p=>({name:p.name,total:p.total,replyMin:medianFromBins(p.replyBins),starters:p.starters})),
+      members,
       longestSession,
       style:{
         avgWords:textMsgs?Math.round((totalWords/textMsgs)*10)/10:0,
         mediaCount:mediaMsgs,mediaPct:Math.round((mediaMsgs/total)*100),mediaKinds,
         questionCount:questionMsgs,questionPct:textMsgs?Math.round((questionMsgs/textMsgs)*100):0,
-        ...favorites.finish([chat])
+        ...chatFavFields
       }
     };
   }
@@ -970,7 +1080,109 @@ function createGoygoy() {
     }
     return byName;
   }
-  return {parse,parseMessages,summarize,summarizeChat,sendersIn,isQuestionText,classifyMedia,toDayNum,fromDayNum,unzip,read,readBuffer,fileEntries,extract,parseEntry,decode,format:n=>fmt.format(n),LIMIT,_factory:createGoygoy};
+
+  // ---- Archive search ----------------------------------------------------
+  // Whole words, Turkish/accent folded, quoted phrases and trailing * prefixes.
+  const foldTable={'ı':'i','ş':'s','ğ':'g','ł':'l','ø':'o','đ':'d','ð':'d','þ':'th','ß':'ss','æ':'ae','œ':'oe'};
+  function foldSearch(value){
+    const lower=String(value??'').normalize('NFC').toLocaleLowerCase('tr');
+    let out='';
+    for(const ch of lower){
+      const mapped=foldTable[ch]??ch;
+      for(const c of mapped.normalize('NFD'))if(!/\p{M}/u.test(c))out+=c;
+    }
+    return out;
+  }
+  function searchTokens(text){
+    const raw=String(text??'').match(/[\p{L}\p{M}\p{N}]+/gu)||[];
+    const out=[];
+    for(const token of raw){const f=foldSearch(token);if(f)out.push(f);}
+    return out;
+  }
+  function parseSearchQuery(input){
+    const s=String(input??'').replace(/[“”„‟«»]/g,'"');
+    const terms=[];let i=0;
+    const push=(words,prefix,raw)=>{
+      if(!words.length)return;
+      terms.push({words,phrase:words.length>1,prefix:Boolean(prefix&&words.length===1),raw});
+    };
+    while(i<s.length){
+      while(i<s.length&&/\s/.test(s[i]))i++;
+      if(i>=s.length)break;
+      if(s[i]==='"'){
+        i++;let buf='';
+        while(i<s.length&&s[i]!=='"')buf+=s[i++];
+        if(i<s.length)i++;
+        push(searchTokens(buf),false,buf);
+      }else{
+        let buf='';
+        while(i<s.length&&!/\s/.test(s[i])&&s[i]!=='"')buf+=s[i++];
+        let prefix=false;
+        if(/\*$/.test(buf)){prefix=true;buf=buf.replace(/\*+$/,'');}
+        push(searchTokens(buf),prefix,buf);
+      }
+    }
+    return {terms,valid:terms.length>0};
+  }
+  function termMatches(tokens,term){
+    const words=term.words;
+    if(words.length===1){
+      const w=words[0];
+      return term.prefix?tokens.some(t=>t.startsWith(w)):tokens.includes(w);
+    }
+    for(let i=0;i+words.length<=tokens.length;i++){
+      let ok=true;
+      for(let j=0;j<words.length;j++)if(tokens[i+j]!==words[j]){ok=false;break;}
+      if(ok)return true;
+    }
+    return false;
+  }
+  function matchSearchTokens(tokens,query){
+    const parsed=Array.isArray(query?.terms)?query:parseSearchQuery(query);
+    if(!parsed.valid)return false;
+    for(const term of parsed.terms)if(!termMatches(tokens,term))return false;
+    return true;
+  }
+  // Extract raw message rows lazily (used by offline archive search; stats never carry message bodies).
+  function extractRows(input,order='auto'){
+    const lines=cleanLines(input);
+    let us=order==='mdy',decisive=false;
+    if(order==='auto'){
+      for(const l of lines){
+        const v=l.match(stamp);
+        if(!v||v[1].length===4)continue;
+        if((+v[1]>12&&+v[1]<=31&&+v[2]<=12)||(+v[2]>12&&+v[2]<=31&&+v[1]<=12)){us=+v[2]>12;decisive=true;break;}
+      }
+    }
+    const rows=[];let bad=0,live=false;
+    for(const l of lines){
+      const v=l.match(stamp);
+      if(!v){
+        if(live&&rows.length)rows[rows.length-1].b+='\n'+l;
+        continue;
+      }
+      live=false;
+      const from=v[8].match(/^(.{1,160}?):(?:\s|$)(.*)$/);
+      if(!from||!from[1].trim())continue;
+      const iso=v[1].length===4;
+      let year=+(iso?v[1]:v[3]),month=+(iso||!us?v[2]:v[1]),day=+(iso?v[3]:us?v[2]:v[1]);
+      if(year<100)year+=2000;
+      let hour=+v[5],minute=+v[6],marker=(v[4]||v[7]||'').toUpperCase().replace(/\./g,'');
+      if(marker&&(hour===0||hour>12)){bad++;continue;}
+      if(marker)hour=hour%12+(marker==='PM'||marker==='ÖS'?12:0);
+      const date=new Date(Date.UTC(year,month-1,day));
+      if(year<2009||year>2099||month<1||month>12||!day||date.getUTCMonth()!==month-1||hour>23||minute>59){bad++;continue;}
+      const d=+date/86400000;
+      rows.push({d,t:d*1440+hour*60+minute,s:from[1].trim(),b:from[2]||''});
+      live=true;
+    }
+    return {rows,order:us?'mdy':'dmy',ambiguous:order==='auto'&&!decisive,bad};
+  }
+  async function rowsFromEntry(entry,order){
+    const raw=await extract(entry);
+    return extractRows(decode(raw),order);
+  }
+  return {parse,parseMessages,summarize,summarizeChat,sendersIn,isQuestionText,classifyMedia,toDayNum,fromDayNum,unzip,read,readBuffer,fileEntries,extract,parseEntry,decode,format:n=>fmt.format(n),foldSearch,searchTokens,parseSearchQuery,matchSearchTokens,extractRows,rowsFromEntry,LIMIT,_factory:createGoygoy};
 }
 const Goygoy = createGoygoy();
 if(typeof module!=='undefined') module.exports=Goygoy;

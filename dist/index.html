@@ -43,6 +43,7 @@
 <header class="shell">
   <div class="logo"><svg><use href="#bubble"/></svg>goygoy</div>
   <nav aria-label="Bilgi">
+    <button type="button" data-open="archive" id="nav-archive"><svg class="i"><use href="#search"/></svg>Ara</button>
     <button data-open="help"><svg class="i"><use href="#question"/></svg>Nasıl çalışır?</button>
     <button data-open="privacy" class="privacy"><svg class="i"><use href="#lock"/></svg>Gizlilik</button>
   </nav>
@@ -145,7 +146,10 @@
       <div class="wa-settings">
       <div id="wa-bar" class="wa-bar" hidden>
         <div class="wa-who"><span class="wa-dot" aria-hidden="true"></span><b id="wa-account">Bağlı</b></div>
-        <button id="wa-disconnect" class="wa-link-danger">Bağlantıyı kes</button>
+        <div class="wa-bar-actions">
+          <button id="wa-archive-btn" type="button"><svg class="i"><use href="#search"/></svg><span>Sohbetlerde ara</span></button>
+          <button id="wa-disconnect" class="wa-link-danger">Bağlantıyı kes</button>
+        </div>
       </div>
 
       <div id="wa-sync-card" class="wa-sync-card" data-state="waiting" hidden>
@@ -255,6 +259,7 @@
     </div>
     <div class="range-bar">
       <button id="range-toggle" type="button" class="under-inline">Özel tarih aralığı seç</button>
+      <button id="setup-search" type="button" class="under-inline" hidden><svg class="i"><use href="#search"/></svg>Sohbetlerde ara</button>
     </div>
     <div id="range-box" class="range-box" hidden>
       <div class="date-grid">
@@ -311,6 +316,7 @@
 <dialog id="report" aria-labelledby="report-title">
   <div class="report-head">
     <div><small id="report-period"></small><h2 id="report-title">Detaylı özet</h2></div>
+    <button class="round" id="report-search" type="button" aria-label="Sohbetlerde ara" title="Sohbetlerde ara"><svg class="i"><use href="#search"/></svg></button>
     <button class="round" id="report-mask" aria-label="İsimleri gizle"></button>
     <button class="round" data-close aria-label="Hikâyeye dön"><svg class="i"><use href="#close"/></svg></button>
   </div>
@@ -334,6 +340,46 @@
   </section>
   <div id="report-body"></div>
   <button class="btn primary full" data-close><svg class="i flip"><use href="#arrow"/></svg>Hikâyeye dön</button>
+</dialog>
+<dialog id="archive" aria-labelledby="archive-title">
+  <div class="search-head">
+    <div class="archive-title-row">
+      <div>
+        <h2 id="archive-title">Sohbetlerde ara</h2>
+        <p class="archive-lead" id="archive-lead">Tam kelime, “ifade” veya önek* ile arşivini tara. Sonuçlar en yeniden eskiye sıralanır.</p>
+      </div>
+      <button class="round cross" data-close aria-label="Kapat" type="button"><svg class="i"><use href="#close"/></svg></button>
+    </div>
+    <form id="archive-form" role="search" novalidate>
+      <label class="archive-box">
+        <svg class="i" aria-hidden="true"><use href="#search"/></svg>
+        <input id="archive-query" type="search" placeholder="Örn: &quot;iyi geceler&quot; kahve*" aria-label="Sohbetlerde ara" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+        <span class="archive-enter" aria-hidden="true">Enter</span>
+      </label>
+    </form>
+    <div class="archive-examples" aria-label="Örnek aramalar">
+      <small>Dene:</small>
+      <button type="button" class="archive-example" data-q="&quot;iyi geceler&quot;">&quot;iyi geceler&quot;</button>
+      <button type="button" class="archive-example" data-q="kahve*">kahve*</button>
+      <button type="button" class="archive-example" data-q="tamam mı">tamam mı</button>
+    </div>
+    <div class="archive-filters">
+      <label>Başlangıç<input id="archive-from" type="date"></label>
+      <label>Bitiş<input id="archive-to" type="date"></label>
+      <label>Gönderen<select id="archive-sender"><option value="">Herkes</option></select></label>
+    </div>
+    <div id="archive-scope" class="switch source-switch" role="group" aria-label="Arama kaynağı" hidden>
+      <button id="archive-scope-files" type="button" aria-pressed="true"><svg class="i"><use href="#upload"/></svg>Yüklenen dosyalar</button>
+      <button id="archive-scope-live" type="button" aria-pressed="false"><svg class="i"><use href="#wa"/></svg>Canlı arşiv</button>
+    </div>
+    <div class="archive-bar">
+      <span id="archive-count" role="status" aria-live="polite">Aramaya hazır</span>
+      <button id="archive-clear" type="button" hidden>Filtreleri temizle</button>
+    </div>
+  </div>
+  <div id="archive-results" role="list" aria-label="Arama sonuçları"></div>
+  <button id="archive-more" class="btn secondary full" type="button" hidden>Daha fazla sonuç</button>
+  <div class="secure"><svg class="i"><use href="#shield"/></svg>Arama cihazında yapılır; sorgular kaydedilmez.</div>
 </dialog>
 <script src="engine.js"></script>
 <script src="main.js"></script>

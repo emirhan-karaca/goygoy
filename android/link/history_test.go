@@ -334,6 +334,13 @@ func TestGoSummaryMatchesJsEngine(t *testing.T) {
 		Info:    types.MessageInfo{MessageSource: types.MessageSource{Chat: ece, Sender: ece, IsFromMe: false}, ID: "m5", Timestamp: t0.Add(78 * time.Minute)},
 		Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: new("Harika fotoğraf 🔥")}},
 	})
+	// Double texts, a rapid four-message cascade, long silences, n-grams and signature words.
+	for i, id := range []string{"m6", "m7", "m8", "m9"} {
+		addTxt(id, t0.Add(time.Duration(79+i)*time.Minute), true, "tamam tamam anladım yarın görüşürüz")
+	}
+	addTxt("m10", t0.Add(84*time.Minute), false, "yarın görüşürüz")
+	addTxt("m11", t0.Add(85*time.Minute), false, "yarın görüşürüz")
+	addTxt("m12", t0.Add(26*time.Hour), true, "İyi geceler kahve içelim mi")
 
 	goOut := s.export(command{Action: "import", From: "2026-01-01", To: "2026-12-31", ChatIds: []string{ece.String()}, SummaryOnly: true})
 	linesOut := s.export(command{Action: "import", From: "2026-01-01", To: "2026-12-31", ChatIds: []string{ece.String()}, SummaryOnly: false})

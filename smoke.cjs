@@ -32,12 +32,12 @@ test('simulated UI handles demo, real parser, duplicate TXT, 2 years, name filte
  for(const code of scripts)vm.runInContext(code,runtime);
  const e=elements;
  assert.match(e.sample.innerHTML,/24\.836/);
- e.demo.click();assert.equal(e.story.open,true);assert.equal(e.timeline.children.length,19);
+ e.demo.click();assert.equal(e.story.open,true);assert.equal(e.timeline.children.length,23);
  e['pause-btn'].click();e.next.click();assert.match(e.live.innerHTML,/Ece/);
  vm.runInContext('openDuoChat({label:"Ece"})',runtime);
- assert.equal(e.timeline.children.length,7);assert.equal(e['duo-back'].hidden,false);
+ assert.equal(e.timeline.children.length,11);assert.equal(e['duo-back'].hidden,false);
  assert.match(e.live.innerHTML,/Sen × Ece/);
- e['duo-back'].click();assert.equal(e.timeline.children.length,19);assert.equal(e['duo-back'].hidden,true);
+ e['duo-back'].click();assert.equal(e.timeline.children.length,23);assert.equal(e['duo-back'].hidden,true);
  e.other.click();assert.equal(e.story.open,false);assert.equal(e.imports.open,true);
  const f=new File(['31.12.25 23:00 - Deniz: test\n01.01.26 00:00 - Deniz: selam\n01.01.26 00:01 - Ada: merhaba\n01.01.26 00:02 - Deniz: 🥹'],'WhatsApp Chat with Ada.txt');
  e.order.value='auto';runtime.files=[f,f];await vm.runInContext('addFiles(files)',runtime);

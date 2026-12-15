@@ -139,7 +139,7 @@ test('story count, correct sample totals, safe rendering, empty emoji and name-f
  const hmTotal=view.demo.heatmap.flat().reduce((x,y)=>x+y,0);
  assert.equal(hmTotal,view.demo.total);
  const allSlides=view.slides(view.demo);
- assert.equal(allSlides.length,19);
+ assert.equal(allSlides.length,23);
  assert.match(allSlides.find(c=>c.label==='En sık kullanılan kelime').html,/tamam/);
  assert.ok(!allSlides.some(c=>c.label==='Mesaj serisi'));
  assert.ok(allSlides.some(c=>c.label==='1 numaralı sohbetin'));
@@ -148,12 +148,25 @@ test('story count, correct sample totals, safe rendering, empty emoji and name-f
  assert.ok(allSlides.some(c=>c.label==='Grup içi rolün'));
  assert.ok(allSlides.some(c=>c.label==='Medya ve GIF’ler'));
  assert.ok(allSlides.some(c=>c.label==='Sohbet kimliğin'));
+ assert.ok(allSlides.some(c=>c.label==='En sık kullanılan ifadeler'));
+ assert.ok(allSlides.some(c=>c.label==='Kelime bulutu'));
+ assert.ok(allSlides.some(c=>c.label==='İmza kelimelerin'));
+ assert.match(allSlides.find(c=>c.label==='Ödül dolabın').html,/Çift Mesaj CEO’su.*Kaos Bakanı.*Emoji Ekonomisti.*Meme Lord.*Gece Kuşu.*Sohbet Katili/s);
  const duo=view.demoDuo('Ece');
  const dSlides=view.duoSlides(duo,false);
- assert.equal(dSlides.length,7);
+ assert.equal(dSlides.length,11);
  assert.match(dSlides[0].html,/Sen × Ece/);
+ assert.ok(dSlides.some(c=>c.label==='En sık kullanılan ifadeler'));
+ assert.ok(dSlides.some(c=>c.label==='Kelime bulutu'));
+ assert.ok(dSlides.some(c=>c.label==='İmza kelimeleriniz'));
+ assert.match(dSlides.find(c=>c.label==='İkili ödüller').html,/Çift Mesaj CEO’su/);
  const dMasked=view.duoSlides(duo,true);
  assert.doesNotMatch(dMasked.map(c=>c.html).join(''),/Ece/);
+ assert.doesNotMatch(JSON.stringify(dMasked.map(c=>c.png)),/Ece|kahve|hallederiz/);
+ const groupSlides=view.duoSlides(view.demoDuo('Goygoy Ekibi'));
+ assert.ok(groupSlides.some(c=>c.label==='Grup ödülleri'));
+ const groupMasked=view.duoSlides(view.demoDuo('Goygoy Ekibi'),true);
+ assert.doesNotMatch(groupMasked.map(c=>c.html).join(''),/Ece|Mert|Selin|Goygoy Ekibi/);
  const m=G.summarize([{...G.parse('21.04.26 09:00 - A: Hi'),label:'<img src=x onerror=bad>'}],2026);
  const cards=view.slides(m);assert.equal(cards.length,5);assert.doesNotMatch(cards[1].html,/<img src=x/);
  assert.doesNotMatch(cards.at(-1).html,/onerror|undefined|NaN/);
@@ -444,4 +457,159 @@ test('word ranking handles Turkish casing, multiline, punctuation, media, masks,
  // Fallback: a tiny chat containing only stopwords still renders cleanly
  const onlyStops=G.summarize([G.parse('01.05.26 10:00 - A: de da de')],2026,'A');
  assert.deepEqual(onlyStops.style.topWords,[['de',2],['da',1]]);
+});
+
+test('rich word analysis: phrases, cloud, signature words and award metrics (filters and masks)',()=>{
+ const chat=G.parse([
+  '01.05.26 10:00 - A: İyi geceler kahve içelim mi',
+  '01.05.26 10:00 - A: iyi geceler kahve içelim mi',
+  '01.05.26 10:01 - A: iyi geceler kahve içelim mi',
+  '01.05.26 10:02 - A: tamam yarın görüşürüz',
+  '01.05.26 10:03 - B: tamam yarın görüşürüz',
+  '01.05.26 10:04 - B: tamam',
+  '01.05.26 11:30 - A: kahve içelim mi',
+  '02.05.26 23:30 - A: iyi geceler'
+ ].join('\n'));
+ const sumA=G.summarize([{...chat,label:'Ece'}],2026,'A');
+ assert.deepEqual(sumA.awardMetrics,{doubleTexts:3,bursts:1,chaosMsgs:4,ends:1,endMax:2160,nightMsgs:1});
+ assert.deepEqual(G.summarize([chat],2026,'B').awardMetrics,{doubleTexts:1,bursts:0,chaosMsgs:0,ends:1,endMax:86,nightMsgs:0});
+ assert.deepEqual(sumA.style.wordCloud.slice(0,4),[['geceler',4],['içelim',4],['iyi',4],['kahve',4]]);
+ assert.ok(sumA.style.phrases.bi.some(([p,n])=>p==='kahve içelim'&&n===4));
+ assert.ok(sumA.style.phrases.bi.some(([p,n])=>p==='iyi geceler'&&n===4));
+ assert.deepEqual(sumA.style.phrases.tri[0],['kahve içelim mi',4]);
+ // Date and sender filters keep phrases and cloud scoped to the chosen slice.
+ const date={from:'2026-05-01',to:'2026-05-01'};
+ const onlyDay=G.summarize([chat],date,'A');
+ assert.equal(onlyDay.style.phrases.tri[0][1],4);
+ assert.equal(onlyDay.awardMetrics.nightMsgs,0);
+ const onlyNight=G.summarize([chat],{from:'2026-05-02',to:'2026-05-02'},'A');
+ assert.deepEqual(onlyNight.style.wordCloud,[['geceler',1],['iyi',1]]);
+ assert.deepEqual(onlyNight.style.phrases,{bi:[['iyi geceler',1]],tri:[]});
+ assert.equal(onlyNight.signature,null);
+ // Very long tokens are excluded from the shareable cloud while remaining searchable text words.
+ const withLong=G.summarize([G.parse('01.05.26 10:00 - A: '+'a'.repeat(30)+' kahve kahve kahve kahve')],2026,'A');
+ assert.ok(withLong.style.wordCloud.every(([w])=>w.length<=20));
+ assert.equal(withLong.style.wordCloud[0][0],'kahve');
+ const duo=G.summarizeChat({...chat,label:'Ece'},2026,'A');
+ assert.equal(duo.members.length,2);
+ const [ma,mb]=duo.members;
+ assert.equal(ma.name,'A');assert.equal(ma.total,6);assert.equal(ma.share,75);
+ assert.deepEqual([ma.doubleTexts,ma.bursts,ma.chaosMsgs,ma.ends,ma.endMax,ma.nightMsgs,ma.nightShare],[3,1,4,1,2160,1,17]);
+ assert.deepEqual([mb.doubleTexts,mb.bursts,mb.ends,mb.endMax],[1,0,1,86]);
+ assert.deepEqual(ma.signature.map(x=>x.word),['geceler','içelim','iyi','kahve']);
+ assert.equal(ma.signature[0].count,4);assert.equal(ma.signature[0].others,0);
+ assert.equal(mb.signature[0].word,'tamam');assert.equal(mb.signature[0].count,2);assert.equal(mb.signature[0].others,1);
+ assert.ok(duo.style.wordCloud.length>=4);assert.ok(duo.style.phrases.bi.length>=2);
+ // New cards render, and masked versions never contain real words or unique signature counts.
+ const source=fs.readFileSync('dist/main.js','utf8').split('const examples=')[0];
+ const view=vm.runInNewContext(source+'\n;({slides, duoSlides})',{Goygoy:G});
+ const cards=view.slides(sumA,false);
+ assert.doesNotMatch(cards.map(c=>c.html).join(''),/undefined|NaN/);
+ const phrase=cards.find(c=>c.color==='phrases');
+ const cloud=cards.find(c=>c.color==='cloud');
+ const sig=cards.find(c=>c.color==='signature');
+ assert.match(phrase.html,/kahve içelim mi/);
+ assert.match(cloud.html,/geceler/);
+ assert.match(sig.html,/geceler/);
+ const masked=view.slides(sumA,true);
+ const hidden=JSON.stringify(masked.filter(c=>['phrases','cloud','signature'].includes(c.color)).map(c=>[c.html,c.png]));
+ assert.doesNotMatch(hidden,/kahve|geceler|içelim|iyi|tamam/);
+ const duoCards=view.duoSlides(duo,false);
+ assert.ok(duoCards.some(c=>c.label==='En sık kullanılan ifadeler'));
+ assert.ok(duoCards.some(c=>c.label==='Kelime bulutu'));
+ assert.ok(duoCards.some(c=>c.label==='İmza kelimeleriniz'));
+ // Masked duo cards stay free of participant names and words.
+ const duoMasked=JSON.stringify(view.duoSlides(duo,true).map(c=>[c.html,c.png]));
+ assert.doesNotMatch(duoMasked,/kahve|geceler|içelim|tamam/);
+ assert.doesNotMatch(duoMasked,/"name":"[AB]"/);
+});
+
+test('archive search: Turkish folding, whole words, quoted phrases, prefixes and row extraction',()=>{
+ assert.equal(G.foldSearch('İSTANBUL IŞIK CAFÉ'),'istanbul isik cafe');
+ assert.equal(G.foldSearch('Ğüneş çiçeği'),'gunes cicegi');
+ assert.deepEqual(G.searchTokens('İyi geceler, "kahve" içelim!'),['iyi','geceler','kahve','icelim']);
+ const match=(text,q)=>G.matchSearchTokens(G.searchTokens(text),G.parseSearchQuery(q));
+ assert.ok(match('İyi geceler kahve içelim', '"İyi GECELER" kahve*'));
+ assert.ok(!match('Geceler iyi kahve','"iyi geceler"'));
+ assert.ok(match('Kahveler hazır','kahve*'));
+ assert.ok(!match('Kahveler hazır','kahve'));
+ assert.ok(!match('release notları','lease'));
+ assert.ok(match('lease bitti','lease'));
+ assert.ok(match('CAFÉ açık mı','cafe'));
+ assert.ok(match('sıkıldım','SIKILDIM'));
+ assert.ok(!match('tamam','   '));
+ assert.equal(G.parseSearchQuery('').valid,false);
+ assert.equal(G.parseSearchQuery('""').terms.length,0);
+ assert.equal(G.parseSearchQuery('"boş"').terms.length,1);
+ assert.equal(G.parseSearchQuery('“akıllı tırnak”').terms[0].phrase,true);
+ const rows=G.extractRows('01.05.26 10:00 - A: ilk\nikinci satır\n31.02.26 10:00 - A: bozuk\n01.05.26 10:05 - B: x').rows;
+ assert.equal(rows.length,2);
+ assert.equal(rows[0].s,'A');assert.equal(rows[0].b,'ilk\nikinci satır');
+ assert.equal(rows[1].s,'B');assert.equal(rows[1].d,rows[0].d);
+ // Auto date order detection mirrors the stats parser.
+ const mdy=G.extractRows('05/13/2026, 9:01 PM - A: hello');
+ assert.equal(mdy.order,'mdy');
+ assert.equal(G.fromDayNum(mdy.rows[0].d),'2026-05-13');
+ const ambiguous=G.extractRows('05/01/2026, 09:01 - A: hello');
+ assert.equal(ambiguous.order,'dmy');assert.equal(ambiguous.ambiguous,true);
+ assert.equal(typeof G.rowsFromEntry,'function');
+});
+
+test('self and duo award cards work from real parser metrics, including group MVP and Hayalet',()=>{
+ const pad=n=>String(n).padStart(2,'0');
+ const lines=[];
+ for(let i=0;i<5;i++)lines.push(`01.05.26 22:${pad(i)} - A: kahve içelim mi 😂🎉`);
+ lines.push('01.05.26 23:30 - B: tamam yarın görüşürüz');
+ for(let i=0;i<5;i++)lines.push(`02.05.26 23:${pad(30+i)} - A: iyi geceler kahve içelim mi 😂🎉`);
+ lines.push('03.05.26 01:00 - B: iyi geceler');
+ for(let k=0;k<8;k++){
+  const h=8+k*2;
+  lines.push(`04.05.26 ${pad(h)}:00 - A: <GIF>`);
+  lines.push(`04.05.26 ${pad(h+1)}:30 - B: tamam`);
+ }
+ const rich=G.parse(lines.join('\n'));
+ const sumA=G.summarize([{...rich,label:'Ece'}],2026,'A');
+ assert.equal(sumA.total,18);
+ assert.equal(sumA.awardMetrics.doubleTexts,8);
+ assert.equal(sumA.awardMetrics.bursts,2);
+ assert.equal(sumA.awardMetrics.chaosMsgs,10);
+ assert.ok(sumA.awardMetrics.ends>=10);
+ assert.equal(sumA.emojiTotal,20);assert.equal(sumA.emojiTypes,2);
+ assert.equal(sumA.style.mediaKinds.gif,8);
+ const source=fs.readFileSync('dist/main.js','utf8').split('const examples=')[0];
+ const view=vm.runInNewContext(source+'\n;({slides, duoSlides, selfAwards, memberAwards})',{Goygoy:G});
+ const awards=view.selfAwards(sumA);
+ const awardTitles=['Çift Mesaj CEO’su','Kaos Bakanı','Emoji Ekonomisti','Meme Lord','Gece Kuşu','Sohbet Katili'];
+ assert.deepEqual(Array.from(awards,a=>a.title),awardTitles);
+ const cards=view.slides(sumA,false);
+ const card=cards.find(c=>c.color==='awards');
+ assert.ok(card);for(const title of awardTitles)assert.match(card.html,new RegExp(title));
+ assert.doesNotMatch(cards.map(c=>c.html).join(''),/undefined|NaN/);
+ const maskedCard=view.slides(sumA,true).find(c=>c.color==='awards');
+ assert.ok(maskedCard);assert.doesNotMatch(maskedCard.html,/kahve|geceler|iyi|tamam/);
+ assert.ok(view.slides(sumA,true).some(c=>c.color==='cloud'));
+ const duo=G.summarizeChat({...rich,label:'Ece'},2026,'A');
+ assert.deepEqual(duo.members.map(m=>[m.name,m.total]),[['A',18],['B',10]]);
+ const duoAwards=view.memberAwards(duo);
+ assert.equal(duoAwards.length,6);
+ assert.ok(!duoAwards.some(a=>a.id==='mvp'||a.id==='ghost'));
+ assert.ok(duoAwards.every(a=>a.winner==='A'));
+ const duoCards=view.duoSlides(duo,false);
+ const duoAwardCard=duoCards.find(c=>c.label==='İkili ödüller');
+ assert.ok(duoAwardCard);assert.match(duoAwardCard.html,/Sen/);
+ assert.doesNotMatch(duoCards.map(c=>c.html).join(''),/undefined|NaN/);
+ const duoMasked=JSON.stringify(view.duoSlides(duo,true).map(c=>[c.html,c.png]));
+ assert.doesNotMatch(duoMasked,/"winner":"A"|"winner":"B"|kahve|geceler/);
+ const group=G.parse([...lines,'05.05.26 10:00 - C: selam','05.05.26 10:01 - C: selam','05.05.26 10:02 - C: selam','05.05.26 10:03 - C: selam'].join('\n'));
+ const groupDuo=G.summarizeChat({...group,label:'Ekip',isGroup:true},2026,'A');
+ const groupAwards=view.memberAwards(groupDuo);
+ assert.deepEqual(Array.from(groupAwards,a=>a.id),['mvp','double-ceo','chaos','emoji','meme','night','killer','ghost']);
+ assert.equal(groupAwards.find(a=>a.id==='mvp').winner,'A');
+ assert.equal(groupAwards.find(a=>a.id==='ghost').winner,'C');
+ const groupCards=view.duoSlides(groupDuo,false);
+ const groupAwardCard=groupCards.find(c=>c.label==='Grup ödülleri');
+ assert.ok(groupAwardCard);assert.match(groupAwardCard.html,/MVP/);assert.match(groupAwardCard.html,/Hayalet/);
+ const groupMasked=JSON.stringify(view.duoSlides(groupDuo,true).map(c=>[c.html,c.png]));
+ assert.doesNotMatch(groupMasked,/"winner":"[ABC]"|"name":"[ABC]"|kahve|geceler/);
+ assert.match(groupMasked,/Katılımcı #3/);
 });

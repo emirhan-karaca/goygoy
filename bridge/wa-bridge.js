@@ -157,6 +157,11 @@
     reactionBlobs.clear();
     reactionInFlight.clear();
   };
+  bridge.liveSearchReady = () => snapshot?.status === 'connected';
+  bridge.searchLive = params => api('/api/wa/search', {
+    method: 'POST',
+    body: JSON.stringify(params || {})
+  });
   bridge.resolveReaction = async id => {
     if (!id) return null;
     if (reactionBlobs.has(id)) return reactionBlobs.get(id);

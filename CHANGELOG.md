@@ -2,6 +2,15 @@
 
 Bu proje [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler. Sürüm notları ve indirilebilir dosyalar [GitHub sürümlerinde](https://github.com/emirhan-karaca/goygoy/releases) yer alır.
 
+## [1.3.0] — 2026-12-15
+
+### Eklenenler
+
+- **Kişilik ve ödül kartları** — Kişisel özetlerde “Ödül dolabın”, ikili ve grup özetlerinde “İkili ödüller” / “Grup ödülleri” kartları: Çift Mesaj CEO’su, Kaos Bakanı, Emoji Ekonomisti, Meme Lord, Gece Kuşu, Sohbet Katili; grup sohbetlerinde ayrıca MVP ve Hayalet. Kartlar PNG olarak dışa aktarılabilir ve gizli görünümde adları/kelimeleri saklar.
+- **Arşivde arama** — Tam kelime, yer tutan tırnaklı ifadeler, `*` önekleri, birden çok terim, tarih aralığı ve gönderen filtresi; Türkçe karakter/aksan katlama ve en yeni önce sıralama. Çevrimdışı TXT/ZIP dosyalarında, Node köprüsünde ve Android’in Go bağlantı kitaplığında yerel olarak çalışır; sonuçlar sayfalanır ve eşleşmeler vurgulanır.
+- **Daha zengin kelime analizi** — Kelime bulutu, iki/üç kelimelik ifadeler ve log-odds tabanlı imza kelimeleri; detaylı özete kelime, ifade ve imza bölümleri eklendi.
+- **Örnek hikâye** — Demo 23 karta çıkarıldı; yeni ifade, kelime bulutu, imza ve ödül kartları ile arama penceresi örnek verilerle gösterilir. Kullanım kılavuzu ve README yeni özelliklerle güncellendi.
+
 ## [1.2.0] — 2026-12-15
 
 İlk herkese açık sürüm.
@@ -27,4 +36,5 @@ Bu proje [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler
 - Android APK’sı yerel geliştirme anahtarıyla imzalanmış bir önizlemedir; mağaza dağıtımı için hazırlanmadı. Paket, içerdiği `libsignal` nedeniyle GPLv3 koşullarıyla dağıtılır; kaynak paketi her sürümle birlikte yayımlanır.
 - Kullanılabilir geçmiş, profil fotoğrafları ve medya WhatsApp’ın sağladığı içerikle sınırlıdır.
 
+[1.3.0]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.0
 [1.2.0]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.2.0

@@ -655,3 +655,69 @@ test('bridge plays a received GIF through Baileys with a local media fixture; no
   assert.equal(request.mock.callCount(),1);
   await s.disconnect({logout:false});
 });
+
+test('archive search API finds whole words, phrases and prefixes with filters and pagination', async () => {
+  const { WhatsAppSession } = await import('./bridge/wa-session.mjs');
+  const { createBridgeServer } = await import('./bridge/server.mjs');
+  const session = new WhatsAppSession();
+  session.status = 'connected';
+  session.meName = 'Deniz';
+  const ece = '905551112233@s.whatsapp.net';
+  const group = '120363000000000001@g.us';
+  session.upsertContact(ece, { name: 'Ece' });
+  session.ensureChat(group, 'Goygoy Ekibi');
+  session.upsertContact('905553334455@s.whatsapp.net', { name: 'Mert' });
+  const send = (jid, id, ts, fromMe, text, participant) => session.ingestBaileysMessage({
+    key: { remoteJid: jid, id, fromMe, participant }, messageTimestamp: ts, message: { conversation: text }
+  });
+  send(ece, 's1', localSec(2026, 5, 1, 10, 0), false, 'İyi geceler kahve içelim mi');
+  send(ece, 's2', localSec(2026, 5, 1, 10, 1), true, 'iyi geceler, yarın görüşürüz');
+  send(ece, 's3', localSec(2026, 5, 2, 9, 30), false, 'Kahveler hazır, CAFÉ açık mı?');
+  send(ece, 's4', localSec(2026, 5, 3, 21, 0), false, 'release notları hazır, lease bitti');
+  send(group, 'g1', localSec(2026, 5, 4, 22, 15), false, 'yarın kahve içelim mi?', '905553334455@s.whatsapp.net');
+  send(ece, 's5', localSec(2026, 5, 5, 8, 0), true, 'günaydın');
+  const bridge = createBridgeServer({ session, port: 0 });
+  const { port } = await bridge.listen();
+  const headers = { 'X-Goygoy-Token': bridge.token, 'Content-Type': 'application/json' };
+  const search = async body => {
+    const res = await httpReq({ port, method: 'POST', path: '/api/wa/search', headers, body: JSON.stringify(body) });
+    return { status: res.status, data: JSON.parse(res.text) };
+  };
+  try {
+    const ok = await search({ query: '"iyi geceler"' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.data.total, 2);
+    assert.deepEqual(ok.data.hits.map(h => [h.sender, h.date, h.time, h.text]), [
+      ['Deniz', '2026-05-01', '10:01', 'iyi geceler, yarın görüşürüz'],
+      ['Ece', '2026-05-01', '10:00', 'İyi geceler kahve içelim mi']
+    ]);
+    assert.deepEqual(ok.data.senders, ['Ece', 'Deniz', 'Mert']);
+    const prefix = await search({ query: 'kahve*' });
+    assert.equal(prefix.data.total, 3);
+    assert.deepEqual(prefix.data.hits.map(h => h.date), ['2026-05-04', '2026-05-02', '2026-05-01']);
+    assert.equal((await search({ query: 'kahve' })).data.total, 2);
+    assert.equal((await search({ query: 'lease' })).data.total, 1);
+    assert.equal((await search({ query: 'release lease' })).data.total, 1);
+    assert.equal((await search({ query: 'cafe' })).data.total, 1);
+    assert.equal((await search({ query: 'CAFÉ' })).data.total, 1);
+    assert.equal((await search({ query: 'geceler iyi' })).data.total, 2);
+    assert.equal((await search({ query: '"geceler iyi"' })).data.total, 0);
+    const filtered = await search({ query: 'kahve*', from: '2026-05-02', to: '2026-05-04', sender: 'Ece' });
+    assert.deepEqual(filtered.data.hits.map(h => h.date), ['2026-05-02']);
+    const groupHit = await search({ query: 'kahve*', sender: 'Mert' });
+    assert.equal(groupHit.data.total, 1);
+    assert.equal(groupHit.data.hits[0].chat, 'Goygoy Ekibi');
+    const paged = await search({ query: 'kahve*', limit: 1, offset: 0 });
+    assert.equal(paged.data.total, 3); assert.equal(paged.data.hits.length, 1); assert.equal(paged.data.hasMore, true);
+    const page2 = await search({ query: 'kahve*', limit: 1, offset: 2 });
+    assert.equal(page2.data.hits.length, 1); assert.equal(page2.data.hasMore, false);
+    const empty = await search({ query: '   ' });
+    assert.deepEqual([empty.data.total, empty.data.hits.length, empty.data.hasMore], [0, 0, false]);
+    const badDate = await search({ query: 'kahve', from: '2026-02-31' });
+    assert.equal(badDate.status, 400);
+    const noAuth = await httpReq({ port, method: 'POST', path: '/api/wa/search', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'kahve' }) });
+    assert.equal(noAuth.status, 401);
+  } finally {
+    await bridge.close({ logout: false });
+  }
+});

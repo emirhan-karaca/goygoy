@@ -29,6 +29,8 @@ func init() {
 type obj map[string]any
 type command struct {
 	Action, Phone, Zone, From, To, Jid, ID string
+	Query, Sender                          string
+	Offset, Limit                          int
 	ChatIds                                []string
 	SummaryOnly                            bool
 }
@@ -195,6 +197,8 @@ func handle(q command) obj {
 		return s.snapshot()
 	case "avatar", "reaction":
 		return s.media(q)
+	case "search":
+		return s.search(q)
 	case "chats", "import":
 		if !validDate(q.From) || !validDate(q.To) || q.From > q.To {
 			return problem("Tarih aralığını kontrol et.")

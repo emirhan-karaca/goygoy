@@ -160,3 +160,196 @@ test('bridge filters, VCF aliases, selections across filters and import of 72 di
   assert.match(await p.textContent('#coverage'), /72 sohbet · 72 mesaj/);
   assert.match(await p.textContent('#filelist'), /İpek/);
 });
+
+test('offline archive search: Turkish folding, whole words, phrases, prefixes, filters and pagination', async t => {
+  const p = await open(t);
+  await p.click('#start');
+  const ece = [
+    '[01.05.2026, 10:00:00] Deniz: İyi geceler kahve içelim mi',
+    '[01.05.2026, 10:01:00] Ece: iyi geceler, yarın görüşürüz',
+    '[02.05.2026, 09:30:00] Deniz: Kahveler hazır, CAFÉ açık mı?',
+    '[03.05.2026, 21:00:00] Ece: release notları hazır, lease bitti',
+    '[04.05.2026, 22:15:00] Deniz: yarın kahve içelim mi?'
+  ].join('\n');
+  const group = [
+    '[01.05.2026, 10:05:00] Mert: iyi geceler arkadaşlar',
+    '[02.05.2026, 12:00:00] Selin: kahve içelim mi?',
+    '[05.05.2026, 08:00:00] Mert: günaydın'
+  ].join('\n');
+  const bulk = Array.from({ length: 45 }, (_, i) => `[05.05.2026, 10:${String(i).padStart(2, '0')}:00] Can: Toplantı notu ${i}`).join('\n');
+  await p.setInputFiles('#files', [
+    { name: 'Ece.txt', mimeType: 'text/plain', buffer: Buffer.from(ece) },
+    { name: 'Grup.txt', mimeType: 'text/plain', buffer: Buffer.from(group) },
+    { name: 'Ekip.txt', mimeType: 'text/plain', buffer: Buffer.from(bulk) }
+  ]);
+  await p.waitForFunction(() => document.querySelector('#filelist').children.length === 3);
+  await p.click('#setup-search');
+  await p.waitForSelector('#archive[open] #archive-results .archive-empty');
+  await p.waitForFunction(() => !document.querySelector('#archive').dataset.loading && document.querySelector('#archive').dataset.state !== 'loading' && document.querySelectorAll('#archive-sender option').length === 6);
+  assert.equal(await p.isVisible('#archive-scope'), false);
+  assert.match(await p.textContent('#archive-lead'), /yüklenen sohbetlerde/);
+  assert.deepEqual(await p.locator('#archive-sender option').allTextContents(), ['Herkes', 'Can', 'Deniz', 'Ece', 'Mert', 'Selin']);
+  const waitHits = (n, needle) => p.waitForFunction(([count, text]) => {
+    const hits = [...document.querySelectorAll('#archive-results .archive-hit')];
+    return hits.length === count && (!text || hits.some(hit => hit.innerText.includes(text)));
+  }, [n, needle]);
+  await p.fill('#archive-query', '"iyi geceler"');
+  await waitHits(3, 'arkadaşlar');
+  const phraseRows = await p.locator('#archive-results .archive-hit').evaluateAll(nodes => nodes.map(node => ({
+    meta: node.querySelector('.hit-meta').innerText.replace(/\s+/g, ' '),
+    marks: [...node.querySelectorAll('mark')].map(mark => mark.textContent)
+  })));
+  assert.deepEqual(phraseRows.map(row => row.meta), [
+    'Grup Mert 1 May 2026 · 10:05',
+    'Ece Ece 1 May 2026 · 10:01',
+    'Ece Deniz 1 May 2026 · 10:00'
+  ]);
+  assert.deepEqual(phraseRows[0].marks, ['iyi', 'geceler']);
+  await p.fill('#archive-query', 'kahve*');
+  await waitHits(4, 'Kahveler');
+  await p.selectOption('#archive-sender', 'Deniz');
+  await waitHits(3, 'Kahveler');
+  await p.selectOption('#archive-sender', '');
+  await waitHits(4, 'Kahveler');
+  await p.fill('#archive-from', '2026-05-02');
+  await p.fill('#archive-to', '2026-05-02');
+  await waitHits(2, 'Selin');
+  assert.equal(await p.isVisible('#archive-clear'), true);
+  await p.click('#archive-clear');
+  await waitHits(4, 'Kahveler');
+  assert.equal(await p.inputValue('#archive-from'), '');
+  assert.equal(await p.inputValue('#archive-to'), '');
+  await p.fill('#archive-query', 'lease');
+  await waitHits(1, 'lease bitti');
+  assert.deepEqual(await p.locator('#archive-results mark').allTextContents(), ['lease']);
+  await p.fill('#archive-query', 'CAFE');
+  await waitHits(1, 'CAFÉ');
+  await p.fill('#archive-query', 'tamam');
+  await waitHits(0, null);
+  await p.waitForFunction(() => document.querySelector('#archive-count').textContent.includes('Sonuç bulunamadı'));
+  assert.match(await p.textContent('#archive-results'), /Sonuç bulunamadı/);
+  await p.locator('.archive-example').first().click();
+  await waitHits(3, 'arkadaşlar');
+  assert.equal(await p.inputValue('#archive-query'), '"iyi geceler"');
+  await p.fill('#archive-query', 'kahve');
+  await p.press('#archive-query', 'Enter');
+  await waitHits(3, 'Selin');
+  await p.fill('#archive-query', 'toplanti');
+  await waitHits(40, 'Toplantı notu 44');
+  assert.match(await p.textContent('#archive-count'), /45 sonuç · en yeni önce/);
+  assert.equal(await p.locator('#archive-results .archive-hit').first().locator('.hit-text').innerText(), 'Toplantı notu 44');
+  assert.equal(await p.isVisible('#archive-more'), true);
+  await p.click('#archive-more');
+  await p.waitForFunction(() => document.querySelectorAll('#archive-results .archive-hit').length === 45);
+  assert.equal(await p.isVisible('#archive-more'), false);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.querySelector('#archive').open);
+});
+
+test('live bridge archive search works from the connected picker with filters', async t => {
+  const { createBridgeServer } = await import('../bridge/server.mjs');
+  const server = createBridgeServer({ port: 0 });
+  const { session } = server;
+  session.status = 'connected';
+  session.meName = 'Deniz';
+  session.syncState = 'complete';
+  session.syncDone = true;
+  const ece = '905551112233@s.whatsapp.net';
+  const group = '120363000000000009@g.us';
+  const mert = '905553334455@s.whatsapp.net';
+  session.upsertContact(ece, { name: 'Ece' });
+  session.ensureChat(group, 'Goygoy Ekibi');
+  session.upsertContact(mert, { name: 'Mert' });
+  const at = (d, hh, mm) => Math.floor(new Date(2026, 4, d, hh, mm, 0).getTime() / 1000);
+  const send = (jid, id, ts, fromMe, text, participant) => session.ingestBaileysMessage({
+    key: { remoteJid: jid, id, fromMe, participant }, messageTimestamp: ts, message: { conversation: text }
+  });
+  send(ece, 'l1', at(1, 10, 0), false, 'İyi geceler kahve içelim mi');
+  send(ece, 'l2', at(1, 10, 1), true, 'iyi geceler, yarın görüşürüz');
+  send(group, 'l3', at(4, 22, 15), false, 'yarın kahve içelim mi?', mert);
+  send(group, 'l4', at(4, 22, 16), false, 'iyi geceler ekip', mert);
+  const { url } = await server.listen();
+  t.after(() => server.close());
+  const p = await open(t, url);
+  await p.click('#wa-hero-btn');
+  await p.waitForSelector('.wa-chat-row');
+  await p.click('#wa-archive-btn');
+  await p.waitForSelector('#archive[open]');
+  assert.match(await p.textContent('#archive-lead'), /bağlı WhatsApp arşivinde/);
+  assert.equal(await p.isVisible('#archive-scope'), false);
+  const waitHits = (n, needle) => p.waitForFunction(([count, text]) => {
+    const hits = [...document.querySelectorAll('#archive-results .archive-hit')];
+    return hits.length === count && (!text || hits.some(hit => hit.innerText.includes(text))) &&
+      !document.querySelector('#archive-count').textContent.includes('Aranıyor');
+  }, [n, needle]);
+  await p.fill('#archive-query', '"iyi geceler"');
+  await waitHits(3, 'ekip');
+  const rows = await p.locator('#archive-results .archive-hit').evaluateAll(nodes => nodes.map(node => node.querySelector('.hit-meta').innerText.replace(/\s+/g, ' ')));
+  assert.deepEqual(rows, [
+    'Goygoy Ekibi Mert 4 May 2026 · 22:16',
+    'Ece Deniz 1 May 2026 · 10:01',
+    'Ece Ece 1 May 2026 · 10:00'
+  ]);
+  assert.deepEqual(await p.locator('#archive-sender option').allTextContents(), ['Herkes', 'Mert', 'Deniz', 'Ece']);
+  await p.selectOption('#archive-sender', 'Ece');
+  await waitHits(1, 'İyi geceler kahve');
+  await p.selectOption('#archive-sender', '');
+  await p.fill('#archive-query', 'kahve*');
+  await waitHits(2, 'yarın kahve');
+  await p.fill('#archive-from', '2026-05-04');
+  await waitHits(1, 'yarın kahve');
+  assert.equal(await p.locator('#archive-results .hit-chat').innerText(), 'Goygoy Ekibi');
+  await p.keyboard.press('Escape');
+});
+
+test('new word and award cards render, export PNG and never leak masked content', async t => {
+  const p = await open(t);
+  await p.click('#demo');
+  await p.waitForSelector('#live .card');
+  const titles = await p.locator('#timeline button').evaluateAll(nodes => nodes.map(node => node.title));
+  for (const label of ['En sık kullanılan ifadeler', 'Kelime bulutu', 'İmza kelimelerin', 'Ödül dolabın']) {
+    assert.ok(titles.includes(label), label);
+  }
+  await p.locator('#timeline button[title="Ödül dolabın"]').click();
+  assert.match(await p.locator('#live .card').innerText(), /Çift Mesaj CEO’su/);
+  assert.match(await p.locator('#live .card').innerText(), /Sohbet Katili/);
+  await p.locator('#timeline button[title="Kelime bulutu"]').click();
+  assert.match(await p.locator('#live .card').innerText(), /tamam/);
+  const [download] = await Promise.all([p.waitForEvent('download'), p.click('#shot-card')]);
+  const stream = await download.createReadStream();
+  const parts = [];
+  for await (const part of stream) parts.push(part);
+  const png = Buffer.concat(parts);
+  assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16), 1080);
+  assert.equal(png.readUInt32BE(20), 1920);
+  // Details report includes the word cloud, phrase tables and signature words.
+  await p.click('#details-btn');
+  await p.waitForSelector('#report[open] .report-words');
+  const reportText = await p.textContent('#report-body');
+  assert.match(reportText, /Kelime bulutu/);
+  assert.match(reportText, /Sık kullanılan ifadeler/);
+  assert.match(reportText, /İkili ifadeler/);
+  assert.match(reportText, /İmza kelimelerin/);
+  assert.match(reportText, /Unvanlar/);
+  assert.match(await p.textContent('#report-body .report-words'), /tamam/);
+  // Masked story cards hide words and unique signature counts.
+  await p.keyboard.press('Escape');
+  await p.locator('#timeline button[title="Kelime bulutu"]').click();
+  await p.click('#mask');
+  await p.locator('#timeline button[title="Kelime bulutu"]').click();
+  const maskedCloud = await p.locator('#live .card').innerText();
+  assert.doesNotMatch(maskedCloud, /tamam|hadi|aynen/);
+  assert.match(maskedCloud, /••••/);
+  await p.locator('#timeline button[title="En sık kullanılan ifadeler"]').click();
+  assert.doesNotMatch(await p.locator('#live .card').innerText(), /tamam|zaman|geceler/);
+  await p.locator('#timeline button[title="İmza kelimelerin"]').click();
+  assert.doesNotMatch(await p.locator('#live .card').innerText(), /hallederiz|aynen|buluşalım|kahve|tamamdır/);
+  assert.match(await p.locator('#live .card').innerText(), /••••/);
+  await p.click('#mask');
+  await p.click('#details-btn');
+  await p.click('#report-search');
+  await p.waitForSelector('#archive[open]');
+  assert.match(await p.textContent('#archive-results'), /Henüz aranacak sohbet yok/);
+  await p.keyboard.press('Escape');
+});

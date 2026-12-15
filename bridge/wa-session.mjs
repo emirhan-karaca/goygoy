@@ -127,6 +127,11 @@ export function formatLocalStamp(tsSec) {
   return `${date}, ${hh}:${mm}:${ss}`;
 }
 
+export function formatLocalClock(tsSec) {
+  const d = new Date(tsSec * 1000);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export function sanitizeSenderName(name) {
   const cleaned = String(name || '')
     .replace(/[\r\n\u0000-\u001f]+/g, ' ')
@@ -979,6 +984,63 @@ export class WhatsAppSession extends EventEmitter {
       totalMessages,
       chats: exported
     };
+  }
+
+  // Full-text archive search over the messages already held in memory. No text is persisted.
+  searchMessages({ query, from, to, sender, offset = 0, limit = 40 } = {}) {
+    const rawFrom = typeof from === 'string' ? from.trim() : '';
+    const rawTo = typeof to === 'string' ? to.trim() : '';
+    const validDate = value => value === '' || (ISO_DATE_RE.test(value) && Goygoy.toDayNum(value) !== null && Goygoy.fromDayNum(Goygoy.toDayNum(value)) === value);
+    if (!validDate(rawFrom) || !validDate(rawTo)) {
+      throw Object.assign(new Error('Geçerli bir tarih aralığı seç.'), { statusCode: 400 });
+    }
+    let fromDate = rawFrom;
+    let toDate = rawTo;
+    if (fromDate && toDate && fromDate > toDate) [fromDate, toDate] = [toDate, fromDate];
+    const off = Math.max(0, Math.trunc(Number(offset)) || 0);
+    const lim = Math.min(100, Math.max(1, Math.trunc(Number(limit)) || 40));
+    const parsed = Goygoy.parseSearchQuery(query);
+    if (!parsed.valid) return { total: 0, offset: off, limit: lim, hasMore: false, hits: [], senders: [] };
+
+    const wantedSender = typeof sender === 'string' ? sender : '';
+    const hits = [];
+    const senderCounts = new Map();
+    let seq = 0;
+    for (const chat of this.chats.values()) {
+      const inRange = [];
+      for (const m of chat.messages.values()) {
+        if (fromDate && m.localDate < fromDate) continue;
+        if (toDate && m.localDate > toDate) continue;
+        inRange.push(m);
+      }
+      if (!inRange.length) continue;
+      inRange.sort((a, b) => a.ts - b.ts);
+      const chatLabel = this.resolveChatName(chat).slice(0, 100);
+      const senderCache = new Map();
+      for (const m of inRange) {
+        let name;
+        if (m.fromMe) name = this.resolveSenderName(m, chat);
+        else {
+          const cacheKey = m.senderJid + '\u0000' + (m.pushName || '');
+          name = senderCache.get(cacheKey);
+          if (name === undefined) {
+            name = this.resolveSenderName(m, chat);
+            senderCache.set(cacheKey, name);
+          }
+        }
+        senderCounts.set(name, (senderCounts.get(name) || 0) + 1);
+        if (wantedSender && name !== wantedSender) { seq++; continue; }
+        const tokens = Goygoy.searchTokens(m.body);
+        if (!Goygoy.matchSearchTokens(tokens, parsed)) { seq++; continue; }
+        hits.push({ ts: m.ts, seq: seq++, chat: chatLabel, sender: name, date: m.localDate, time: formatLocalClock(m.ts), text: m.body });
+      }
+    }
+    hits.sort((a, b) => b.ts - a.ts || b.seq - a.seq);
+    const senders = [...senderCounts]
+      .sort((a, b) => b[1] - a[1] || (a[0] === b[0] ? 0 : a[0] < b[0] ? -1 : 1))
+      .map(([name]) => name);
+    const page = hits.slice(off, off + lim).map(({ ts: _ts, seq: _seq, ...hit }) => hit);
+    return { total: hits.length, offset: off, limit: lim, hasMore: off + page.length < hits.length, senders, hits: page };
   }
 
   async connect(from = defaultYearRange().from) {

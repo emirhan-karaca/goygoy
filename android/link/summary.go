@@ -15,11 +15,16 @@ import (
 )
 
 const (
-	starterGapMin = 60
-	sessionGapMin = 10
-	maxSendersYr  = 4000
-	maxFacesYr    = 4096
-	maxFaceUTF16  = 48
+	starterGapMin    = 60
+	sessionGapMin    = 10
+	doubleTextGapMin = 5
+	burstGapMin      = 2
+	burstMinMsgs     = 4
+	ngramMaxWord     = 24
+	ngramMaxLen      = 48
+	maxSendersYr     = 4000
+	maxFacesYr       = 4096
+	maxFaceUTF16     = 48
 )
 
 var (
@@ -183,18 +188,42 @@ func isQuestionText(s string) bool {
 	return trCliticRe.MatchString(low) || trStartRe.MatchString(low) || trPhraseRe.MatchString(low)
 }
 
-func countWordsAndTrack(s string, dayWords *map[string]int) int {
+func countWordsAndTrack(s string, dr *dayStats) int {
 	stripped := urlRe.ReplaceAllString(s, " ")
 	tokens := wordTokenRe.FindAllString(stripped, -1)
+	var seq []string
 	for _, tok := range tokens {
 		if utf16Len(tok) > 64 || hasDigit(tok) {
 			continue
 		}
 		w := trLower(tok)
-		if *dayWords == nil {
-			*dayWords = map[string]int{}
+		if dr.words == nil {
+			dr.words = map[string]int{}
 		}
-		(*dayWords)[w]++
+		dr.words[w]++
+		if l := utf16Len(w); l >= 2 && l <= ngramMaxWord {
+			seq = append(seq, w)
+		}
+	}
+	for i := 0; i < len(seq); i++ {
+		if i+1 < len(seq) {
+			phrase := seq[i] + " " + seq[i+1]
+			if utf16Len(phrase) <= ngramMaxLen {
+				if dr.bg == nil {
+					dr.bg = map[string]int{}
+				}
+				dr.bg[phrase]++
+			}
+		}
+		if i+2 < len(seq) {
+			phrase := seq[i] + " " + seq[i+1] + " " + seq[i+2]
+			if utf16Len(phrase) <= ngramMaxLen {
+				if dr.tg == nil {
+					dr.tg = map[string]int{}
+				}
+				dr.tg[phrase]++
+			}
+		}
 	}
 	return len(tokens)
 }
@@ -215,6 +244,13 @@ type dayStats struct {
 	carry    *carryStats
 	words    map[string]int
 	mediaIds map[string]int
+	dt       int
+	bc       int
+	cm       int
+	en       int
+	em       int
+	bg       map[string]int
+	tg       map[string]int
 }
 
 type carryStats struct {
@@ -292,6 +328,27 @@ func encodeDayStats(d *dayStats) obj {
 	if len(d.mediaIds) > 0 {
 		o["mediaIds"] = encodeStringIntMap(d.mediaIds)
 	}
+	if d.dt > 0 {
+		o["dt"] = d.dt
+	}
+	if d.bc > 0 {
+		o["bc"] = d.bc
+	}
+	if d.cm > 0 {
+		o["cm"] = d.cm
+	}
+	if d.en > 0 {
+		o["en"] = d.en
+	}
+	if d.em > 0 {
+		o["em"] = d.em
+	}
+	if len(d.bg) > 0 {
+		o["bg"] = encodeStringIntMap(d.bg)
+	}
+	if len(d.tg) > 0 {
+		o["tg"] = encodeStringIntMap(d.tg)
+	}
 	return o
 }
 
@@ -355,6 +412,17 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		}
 		curSession = nil
 	}
+	var prevDr *dayStats
+	burstLen := 0
+	var burstDr *dayStats
+	closeBurst := func() {
+		if burstLen >= burstMinMsgs && burstDr != nil {
+			burstDr.bc++
+			burstDr.cm += burstLen
+		}
+		burstLen = 0
+		burstDr = nil
+	}
 
 	for _, r := range selected {
 		sender := r.sender
@@ -399,6 +467,7 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		part.msgs++
 		part.people[sender] = struct{}{}
 
+		prevWho, prevRec, prevHasGap, prevGap := prevSender, prevDr, hasGap, gap
 		continuesPrevDay := !isStarter && (prevTsMin/1440) < dayNum
 		hasPrev = true
 		prevTsMin = tsMin
@@ -432,6 +501,27 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 			dr = &dayStats{m: monthIdx, h: map[string]int{}}
 			a.daily[dayNum] = dr
 		}
+		// Conversation rhythm signals: double texts, rapid cascades and who ends a long silence.
+		if prevHasGap && prevRec != nil {
+			if prevWho == sender && prevGap <= doubleTextGapMin {
+				prevRec.dt++
+			}
+			if prevGap >= starterGapMin {
+				prevRec.en++
+				if prevGap > prevRec.em {
+					prevRec.em = prevGap
+				}
+			}
+		}
+		if prevHasGap && prevWho == sender && prevGap <= burstGapMin {
+			burstLen++
+			burstDr = dr
+		} else {
+			closeBurst()
+			burstLen = 1
+			burstDr = dr
+		}
+		prevDr = dr
 		dr.c++
 		hKey := strconv.Itoa(hour)
 		dr.h[hKey]++
@@ -466,7 +556,7 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		if r.kind == "" || trimmed != "" {
 			dr.tc++
 			dr.ch += utf16Len(trimmed)
-			dr.w += countWordsAndTrack(trimmed, &dr.words)
+			dr.w += countWordsAndTrack(trimmed, dr)
 			if isQuestionText(trimmed) {
 				dr.q++
 			}
@@ -491,6 +581,7 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		}
 	}
 	flushSession()
+	closeBurst()
 
 	seenParts := map[*sessionPart]struct{}{}
 	for _, day := range slices.Sorted(maps.Keys(dailyBest)) {

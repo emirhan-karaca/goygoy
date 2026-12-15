@@ -40,16 +40,28 @@ Eksik adlar için telefon rehberini VCF (vCard) olarak dışa aktar. Bağlandık
 
 ## Hikâye ve detaylar
 
-- **Demoyu izle** ile 19 örnek kartı görebilirsin. Kendi hikâyende kart sayısı veriye göre değişir. Örneğin yalnızca bir aktif gün varsa o günün tarihi, en yoğun saatle birlikte gösterilir.
+- **Demoyu izle** ile 23 örnek kartı görebilirsin. Kendi hikâyende kart sayısı veriye göre değişir. Örneğin yalnızca bir aktif gün varsa o günün tarihi, en yoğun saatle birlikte gösterilir.
 - **İkili özet** için sohbet sıralamasında veya **Detayları gör** bölümünde bir kişi ya da grup seç. Bu hikâyede en sık kullanılan kelimeler ve favori medya o sohbetin tüm katılımcılarını kapsar. Genel hikâyede ise **Kim yazdı?** seçimi geçerlidir.
 - **Müzik** hoparlör düğmesiyle açılır. Solda görünen parça adına dokunarak Gece Lo-Fi, Gün Işığı, Neon, Goygoy ve Sakin Akış arasında geçebilirsin. Parçalar tarayıcıda üretilir. Duraklatma hem hikâyeyi hem müziği durdurur.
 - **En sık kullanılan kelime** kartında birinci kelimeyi, sayısını ve onu izleyen dört kelimeyi görürsün. Büyük ve küçük harfler Türkçe kurallarıyla birleştirilir. Bağlantılar, rakam içeren ifadeler ve 64 karakteri aşan diziler sıralamaya girmez. Eşitlikte Türkçe alfabetik sıra kullanılır.
+- **En sık kullanılan ifadeler** kartı iki ve üç kelimelik kalıpları (n-gram) gösterir. İfadeler her mesajın içinde yan yana geçen kelimelerden sayılır; yalnızca bağlaçlardan oluşan kalıplar listelenmez. **Kelime bulutu** kartında en sık kullanılan kelimeler büyüklükleri sıklıklarına göre ölçeklenerek dizilir; 20 karakterden uzun kelimeler buluta alınmaz.
+- **İmza kelimelerin** kartı, senin diğer kişilere göre belirgin biçimde daha sık kullandığın kelimeleri gösterir. İkili ve grup özetlerinde **İmza kelimeleriniz** kartı her katılımcının kendine özgü kelimelerini listeler. Seçim, en az iki kez kullanılan ve bağlaç olmayan kelimeler arasından Laplace düzeltmeli log-odds puanıyla yapılır.
+- **Ödül dolabın** kartı bu yıl kazandığın unvanları gösterir: Çift Mesaj CEO’su (5 dakika içinde art arda gelen ek mesajlar), Kaos Bakanı (en fazla 2 dakika arayla en az 4 mesajlık hızlı seriler), Emoji Ekonomisti (mesaj başına emoji yoğunluğu), Meme Lord (GIF ve çıkartmalar), Gece Kuşu (22.00–05.59 arası mesaj payı) ve Sohbet Katili (ardından en az 60 dakika sessizlik gelen mesajlar). Eşiği dolduracak verisi olmayan unvanlar gösterilmez.
+- **İkili ödüller** ve **Grup ödülleri** kartları aynı unvanları katılımcılara dağıtır. Üç ya da daha fazla kişinin yazdığı grup sohbetlerinde ayrıca **MVP** (en çok mesaj) ve **Hayalet** (en az mesaj) unvanları da verilir. Gizli görünümde katılımcı adları ve kelimeler gizlenir.
 - **Medya** kartı en çok paylaşılan GIF’i veya çıkartmayı gösterir. İkisi de varsa düğmelerle aralarında geçiş yapabilirsin. WhatsApp Web bağlantısı açıkken yerel köprü ilgili medyayı WhatsApp’tan ister. Süresi dolmuş medya için varsa küçük resmi gösterir. Tek görüntülemelik medya bağlı cihaz analizinin dışında bırakılır.
 - ZIP’te Android ve iPhone metinlerinde adı geçen GIF, GIF olarak tanımlanan MP4 ve WebP çıkartmaları arşivdeki dosyalarla eşleştirilir. Farklı adla gönderilmiş aynı içeriğin kullanımları birleştirilir. Yalnızca “Medya dahil edilmedi” yazan satırlardan bir görsel üretilemez.
 - WhatsApp Web bağlantısında canlı senkronizasyon kartı geçmişin hangi aşamada olduğunu ve tamamlanıp tamamlanmadığını net biçimde gösterir. Erişilebilir olan kişi ve grup profil fotoğrafları yerel köprü üzerinden bellekte önbelleklenerek hem listede hem kartlarda gösterilir.
 - Kartların altındaki **Detayları gör** düğmesi hikâyeyi duraklatır. **Saat**, **Gün** ve **Ay** görünümlerinde sütunlara dokunarak, fareyle üzerine gelerek veya klavyeyle odaklanarak mesaj sayısını okuyabilirsin. Aralık birden fazla yılı kapsıyorsa ay grafiğinde yılı seçebilirsin.
 - **Göz simgesi** adları, profil fotoğraflarını, kelimeleri ve medya önizlemelerini gizler. Özete geri döndüğünde gizlilik seçimin korunur. Tek kart PNG’si o anki gizlilik ayarını izler. GIF için görünen kare kaydedilir. Genel hikâyenin son posteri isim, kelime listesi veya medya içermez.
 - Cihazın hareketi azaltma ayarı açıksa animasyonlar devre dışı kalır ve hikâye duraklatılmış başlar.
+
+## Sohbetlerde arama
+
+- Aramayı ana sayfadaki **Ara** düğmesinden, sohbet ekleme ekranındaki **Sohbetlerde ara** bağlantısından, detaylı özetin arama düğmesinden veya bağlı cihaz seçicisindeki **Sohbetlerde ara** düğmesinden açabilirsin.
+- **Tam kelime** aranır: `lease` yazmak `release` kelimesini bulmaz. Birden çok kelime yazarsan hepsini içeren mesajlar listelenir. Kelimeleri bir kalıp olarak aramak için `"iyi geceler"` gibi tırnak içine al; bir kökle başlayan kelimeler için `kahve*` gibi sonuna yıldız koy.
+- Büyük/küçük harf ve Türkçe karakter farkları gözetilmez: `CAFE` yazmak `CAFÉ` ve `cafe` ile eşleşir; `SIKILDIM` araması `sıkıldım` kelimesini bulur; `İ`, `I`, `ı` aynı harf sayılır.
+- **Başlangıç** ve **Bitiş** tarihleriyle aralığı, **Gönderen** alanıyla tek bir kişiyi süzebilirsin. Sonuçlar en yeniden eskiye sıralanır; eşleşen kelimeler sayfada vurgulanır. Sonuçlar 40’arlık sayfalar halinde yüklenir.
+- Çevrimdışı dosyalarda arama, yüklediğin TXT ve ZIP dosyalarından istendiğinde bellekte hazırlanan geçici dizin üzerinde çalışır; iletişim ağı kullanılmaz. Bağlı cihaz oturumunda arama, WhatsApp’ın bu oturuma gönderdiği ve bellekte tutulan sohbetler üzerinde yerel köprüde veya telefonda yapılır. Oturum kapatıldığında bu geçici veriler silinir; arama sorguları ve sonuçları diske yazılmaz. Her iki kaynak da açıkken arama penceresinden kaynak seçebilirsin.
 
 ## Analiz yöntemi
 
@@ -64,6 +76,7 @@ Eksik adlar için telefon rehberini VCF (vCard) olarak dışa aktar. Bağlandık
 - En az iki kişinin yazdığı sohbetlerde seçilen aralığın ilk mesajı ve en az bir saatlik sessizlikten sonraki mesajlar başlangıç sayılır. Bir saat dolmadan gönderen değişirse iki kayıt arasındaki dakika farkı yanıt süresine eklenir. Medyan en yakın dakikaya yuvarlanır. Gönderen seçildiğinde yalnızca o kişinin verdiği yanıtlar hesaba katılır.
 - En uzun oturumda ardışık mesajlar arasında en fazla on dakika vardır. Seçilen kişi bu oturuma katılmışsa oturumun tamamındaki mesajlar sayılır. Tarih sınırını geçen oturumların yalnızca seçilen kısmı değerlendirilir.
 - Kelime sayısı harf veya rakam içeren sözcüklerden hesaplanır. Soru oranı, bağlantılardaki `?` parametrelerini eleyerek gerçek soru işaretli mesajları ve Türkçe soru ekli/kalıplı mesajları (“mı/mi/mu/mü”, “nasılsın”, “neredesin” vb.) tanır. Medya türleri (GIF, çıkartma, sesli mesaj, fotoğraf, video) ayrı ayrı sayılır ve favoriler seçilen tarih aralığındaki tüm sohbetler birleştirildikten sonra belirlenir. Emojilerin toplam kullanımı ve farklı emoji sayısı ayrı gösterilir.
+- Çift mesaj, aynı kişinin en fazla 5 dakika arayla art arda gönderdiği ek mesajlardır. Hızlı seri, aynı kişinin en fazla 2 dakika arayla gönderdiği en az 4 mesajlık zincirdir; Kaos Bakanı bu zincirlerdeki toplam mesaj sayısına göre belirlenir. Sohbet Katili için bir mesajın ardından en az 60 dakika sessizlik gelmesi sayılır. Gece mesajları 22.00–05.59 arasındadır. İfadeler her mesajın içindeki ardışık kelimelerden (iki ve üç kelimelik) sayılır; tarih veya gönderen filtresi değiştiğinde tüm bu ölçümler seçilen dilime göre yeniden hesaplanır.
 
 ## Aktarım ve analiz sınırları
 
