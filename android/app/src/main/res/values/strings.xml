@@ -1,0 +1,8 @@
+<resources>
+    <string name="shortcut_wa_short">WhatsApp’a bağlan</string>
+    <string name="shortcut_wa_long">WhatsApp ile bağlan</string>
+    <string name="shortcut_files_short">Dosya yükle</string>
+    <string name="shortcut_files_long">Sohbet dosyası yükle</string>
+    <string name="shortcut_demo_short">Demoyu izle</string>
+    <string name="shortcut_demo_long">Örnek hikâyeyi izle</string>
+</resources>

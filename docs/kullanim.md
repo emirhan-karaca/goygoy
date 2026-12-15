@@ -1,0 +1,76 @@
+# Goygoy kullanım kılavuzu
+
+## Android uygulaması
+
+Android 8 ve üzeri ARM64 cihazlar için [kurulum ve derleme kılavuzu](../android/README.md) hazır. Uygulamada **WhatsApp ile bağlan** üzerinden telefon numaranla kod alıp eşleşmeyi onaylayabilir, ardından sohbetleri toplu seçebilirsin. Tek sohbeti WhatsApp’ın **Sohbeti dışa aktar** menüsünden Goygoy’a da gönderebilirsin. Android sürümü bilgisayar veya yerel sunucu gerektirmez.
+
+## WhatsApp Web ile toplu seçim
+
+1. Windows’ta doğrudan `baslat.cmd` dosyasına çift tıkla (bağımlılıkları eksikse kurar, sunucuyu başlatır ve varsayılan tarayıcıyı otomatik açar) veya Node.js 20 ve üzeri kuruluysa proje klasöründe şu komutları çalıştır.
+
+```sh
+npm ci
+npm start
+```
+
+2. Tarayıcıda açılan sayfada **WhatsApp ile bağlan** butonuna tıkla. Varsayılan adres `http://127.0.0.1:4173`. Bu port doluysa terminalde gösterilen adresi kullan. Tarayıcının açılmasını istemiyorsan `node bridge/server.mjs --no-open` komutuyla başlat.
+3. Varsayılan **Bu yıl** aralığı 1 Ocak’tan bugüne kadar olan mesajları kapsar. **Son 90 gün** veya **Özel** ile farklı başlangıç ve bitiş tarihleri seçebilirsin.
+4. **QR kod ile bağlan** düğmesine bas. Telefonunda **WhatsApp → Bağlı Cihazlar → Cihaz Bağla** adımlarını izleyip kodu okut.
+5. Başlangıçta hiçbir sohbet seçili değildir. Ada veya numaraya göre ara, **Kişiler**, **Gruplar** ya da **Seçili** filtresini kullan. Listeyi mesaj sayısına, son mesaj tarihine veya isme göre sıralayabilirsin. **Tümünü seç** o dönemde mesajı olan bütün sohbetleri seçer. Filtre uygulandığında **Sonuçları seç** ve **Sonuçları kaldır** yalnızca eşleşen sohbetlere uygulanır. **Tümünü temizle** filtre dışındakilerle birlikte bütün seçimleri kaldırır.
+6. Başlangıç günü her sohbet için ayrı uygulanır. Daha eski mesajlar kaydedilmez. WhatsApp toplu geçmiş paketleri gönderebilir. Bir sohbet sınırı geçtiğinde Goygoy o sohbet için bir önceki paketi istemeyi bırakır. Başlangıç gününün tamamı ve diğer sohbetler işlenmeye devam eder.
+   - Eksik geçmişi olan sohbetleri seçip **Eski mesajları iste** düğmesine basabilirsin. İşlemi durdurabilir veya tekrarlayabilirsin.
+   - Tarihi geriye alırsan yeni sınır uygulanır. Önceki tarih aralığında hiç mesajı yüklenmemiş bir sohbette başlangıç kaydı yoksa istediğin tarihi seçerek yeniden bağlanman gerekebilir.
+7. Seçim sayısını ve mesaj toplamını kontrol et. **… sohbeti aktar** düğmesiyle seçili dönemin istatistiklerini al. Ardından **Özetimi oluştur** ile hikâyeni izle. İleri veya geri gitmek için kartı yatay kaydırabilir, kapattığın özete aynı oturumda geri dönebilirsin. İşin bittiğinde **Bağlantıyı kes** diyerek cihaz eşleşmesini kaldır.
+
+### Rehberde kayıtlı adlar
+
+Kişisel sohbetlerde WhatsApp’ın ilettiği kayıtlı ad önceliklidir. Aynı kişinin farklı WhatsApp kimlikleri eşleştirilebildiğinde sohbetleri birleştirilir. Rehber adı yoksa mevcut sohbet adı, profil adı veya numara görünebilir.
+
+Eksik adlar için telefon rehberini VCF (vCard) olarak dışa aktar. Bağlandıktan sonra **Rehber adları → VCF dosyası seç** ile dosyayı aç. Küçük ekranlarda önce **Tarih ve rehber** bölümünü genişlet. Dosya yalnızca açık sekmede okunur ve köprüye gönderilmez. Bir numara birden fazla farklı adla kayıtlıysa veya WhatsApp telefon numarasını vermediyse eşleştirme yapılmaz. **Kaldır** düğmesiyle dosya eşleşmelerini temizleyebilirsin. Özeti güncellemek için seçimi tekrar aktar.
+
+## Çevrimdışı dosya yükleme
+
+1. `Goygoy.html` dosyasını indirip güncel Chrome veya Edge ile aç. Kurulum gerekmez. Örnek yıl özeti için **Demoyu izle** seçeneğini kullan.
+2. WhatsApp’ta istediğin sohbeti aç. Android’de üç nokta menüsünden **Diğer → Sohbeti dışa aktar**, iPhone’da kişi veya grup adından **Sohbeti Dışa Aktar** seçeneğini izle. Metin analizi için medyasız aktarım yeterli. GIF veya çıkartma önizlemesi istiyorsan medya içeren ZIP’i sakla.
+3. **Sohbet ekle → Dosya yükle** ile bir veya birden fazla TXT ya da ZIP dosyasını birlikte seç. WhatsApp hesap bilgileri raporu veya şifreli yedek dosyaları bu biçime uygun değildir.
+4. İlgili yılı veya **Özel tarih aralığı seç** alanından başlangıç–bitiş tarihlerini belirle. **Kim yazdı?** alanında kendi ismini seçersen sadece o isimle gönderilen mesajlar sayılır. **Herkes** seçiliyken tüm katılımcıların mesajları sayılır.
+5. **Özetimi oluştur** ile başlat. Kartın yanlarına dokunarak veya yön tuşlarıyla ilerle. Ortaya dokunarak duraklat. İstersen hoparlör simgesinden müziği aç.
+6. İstediğin herhangi bir kartta üst çubuktaki indirme simgesiyle o kartı 1080 × 1920 Story PNG olarak indirebilirsin (göz maskesi ayarına saygı duyar). Son kartta 4 farklı poster teması (Mor–Lime, Gece Siyahı, Mercan, Nane) seçebilir ve **Kartı indir** ile paylaşılabilir özet PNG’si oluşturabilirsin. Ana özet kartında kişi ve grup adları, profil fotoğrafları ile mesaj metinleri yer almaz. Paylaşım tarayıcı desteğine bağlıdır.
+7. **Sohbetleri ve tarihi değiştir** bölümündeki **Tümünü temizle** ile oturumu sıfırla. Çevrimdışı sürümde sayfayı yenilemek de aynı sonucu verir. Bağlı cihaz oturumunu ayrıca kapat.
+
+## Hikâye ve detaylar
+
+- **Demoyu izle** ile 19 örnek kartı görebilirsin. Kendi hikâyende kart sayısı veriye göre değişir. Örneğin yalnızca bir aktif gün varsa o günün tarihi, en yoğun saatle birlikte gösterilir.
+- **İkili özet** için sohbet sıralamasında veya **Detayları gör** bölümünde bir kişi ya da grup seç. Bu hikâyede en sık kullanılan kelimeler ve favori medya o sohbetin tüm katılımcılarını kapsar. Genel hikâyede ise **Kim yazdı?** seçimi geçerlidir.
+- **Müzik** hoparlör düğmesiyle açılır. Solda görünen parça adına dokunarak Gece Lo-Fi, Gün Işığı, Neon, Goygoy ve Sakin Akış arasında geçebilirsin. Parçalar tarayıcıda üretilir. Duraklatma hem hikâyeyi hem müziği durdurur.
+- **En sık kullanılan kelime** kartında birinci kelimeyi, sayısını ve onu izleyen dört kelimeyi görürsün. Büyük ve küçük harfler Türkçe kurallarıyla birleştirilir. Bağlantılar, rakam içeren ifadeler ve 64 karakteri aşan diziler sıralamaya girmez. Eşitlikte Türkçe alfabetik sıra kullanılır.
+- **Medya** kartı en çok paylaşılan GIF’i veya çıkartmayı gösterir. İkisi de varsa düğmelerle aralarında geçiş yapabilirsin. WhatsApp Web bağlantısı açıkken yerel köprü ilgili medyayı WhatsApp’tan ister. Süresi dolmuş medya için varsa küçük resmi gösterir. Tek görüntülemelik medya bağlı cihaz analizinin dışında bırakılır.
+- ZIP’te Android ve iPhone metinlerinde adı geçen GIF, GIF olarak tanımlanan MP4 ve WebP çıkartmaları arşivdeki dosyalarla eşleştirilir. Farklı adla gönderilmiş aynı içeriğin kullanımları birleştirilir. Yalnızca “Medya dahil edilmedi” yazan satırlardan bir görsel üretilemez.
+- WhatsApp Web bağlantısında canlı senkronizasyon kartı geçmişin hangi aşamada olduğunu ve tamamlanıp tamamlanmadığını net biçimde gösterir. Erişilebilir olan kişi ve grup profil fotoğrafları yerel köprü üzerinden bellekte önbelleklenerek hem listede hem kartlarda gösterilir.
+- Kartların altındaki **Detayları gör** düğmesi hikâyeyi duraklatır. **Saat**, **Gün** ve **Ay** görünümlerinde sütunlara dokunarak, fareyle üzerine gelerek veya klavyeyle odaklanarak mesaj sayısını okuyabilirsin. Aralık birden fazla yılı kapsıyorsa ay grafiğinde yılı seçebilirsin.
+- **Göz simgesi** adları, profil fotoğraflarını, kelimeleri ve medya önizlemelerini gizler. Özete geri döndüğünde gizlilik seçimin korunur. Tek kart PNG’si o anki gizlilik ayarını izler. GIF için görünen kare kaydedilir. Genel hikâyenin son posteri isim, kelime listesi veya medya içermez.
+- Cihazın hareketi azaltma ayarı açıksa animasyonlar devre dışı kalır ve hikâye duraklatılmış başlar.
+
+## Analiz yöntemi
+
+- Tek dosyalık HTML sürümünde veriler yalnızca tarayıcı sekme belleğinde kalır ve hiçbir ağ isteği yapılmaz (`connect-src 'none'`).
+- Yerel WhatsApp Web köprüsü yalnızca `127.0.0.1` üzerinde çalışır, oturum anahtarlarını, profil fotoğrafı önbelleğini ve mesajları diske yazmaz. Her başlatmada rastgele oturum anahtarı (`X-Goygoy-Token`), `Host` ve `Origin` doğrulaması uygular.
+- Yalnızca biçimi tanınan, göndereni olan mesaj kayıtları sayılır. Birden çok satıra yayılmış tek bir mesaj bir kez sayılır. Medya yer tutucuları birer mesaj olabilir. Sohbet fotoğrafları, ses kayıtları ve normal videoların içeriği analiz edilmez. Yerel köprü seçili aralığın istatistiklerini, kelime sıklıklarını, kullanılabilir profil fotoğraflarını ve medya önizlemelerini tarayıcıya iletir.
+- En hareketli sohbet seçili tarih aralığında ve gönderici kapsamında en fazla mesaj içeren sohbettir. Grup mesajları alıcılara ayrı ayrı dağıtılmaz.
+- Saat ve tarihler yerel saat diliminde / metinde yazdığı gibi alınır. En yoğun saat, o saatteki mesajların toplamına göre belirlenir.
+- Büyük sohbet dosyaları (TXT/ZIP) arayüzü dondurmamak için tarayıcı içi geçici bir Web Worker’da ayrıştırılır. Desteklenmeyen ortamlarda otomatik olarak ana iş parçacığına düşer.
+- Günlük ortalama yalnızca mesaj olan günleri kapsar. En yoğun ay karşılaştırmasında her yılın ayları ayrı değerlendirilir. Isı haritasında gün, gece yarısından başlayan altışar saatlik dört bölüme ayrılır.
+- TXT ve ZIP dosyalarında ikiden fazla farklı göndereni olan sohbetler grup kabul edilir. Yalnızca iki kişinin yazdığı bir grup bu nedenle bire bir sohbet olarak görünebilir. WhatsApp Web aktarımında doğrudan sohbet türü kullanılır.
+- En az iki kişinin yazdığı sohbetlerde seçilen aralığın ilk mesajı ve en az bir saatlik sessizlikten sonraki mesajlar başlangıç sayılır. Bir saat dolmadan gönderen değişirse iki kayıt arasındaki dakika farkı yanıt süresine eklenir. Medyan en yakın dakikaya yuvarlanır. Gönderen seçildiğinde yalnızca o kişinin verdiği yanıtlar hesaba katılır.
+- En uzun oturumda ardışık mesajlar arasında en fazla on dakika vardır. Seçilen kişi bu oturuma katılmışsa oturumun tamamındaki mesajlar sayılır. Tarih sınırını geçen oturumların yalnızca seçilen kısmı değerlendirilir.
+- Kelime sayısı harf veya rakam içeren sözcüklerden hesaplanır. Soru oranı, bağlantılardaki `?` parametrelerini eleyerek gerçek soru işaretli mesajları ve Türkçe soru ekli/kalıplı mesajları (“mı/mi/mu/mü”, “nasılsın”, “neredesin” vb.) tanır. Medya türleri (GIF, çıkartma, sesli mesaj, fotoğraf, video) ayrı ayrı sayılır ve favoriler seçilen tarih aralığındaki tüm sohbetler birleştirildikten sonra belirlenir. Emojilerin toplam kullanımı ve farklı emoji sayısı ayrı gösterilir.
+
+## Aktarım ve analiz sınırları
+
+- Sohbet sayısı, toplam aktarım boyutu ve ZIP boyutu için uygulamada sabit bir kota yoktur. Büyük aktarımlarda kullanılabilir bellek ve işlem süresi belirleyicidir.
+- Çevrimdışı içe aktarmada tek bir TXT en fazla 40 MiB olabilir. Standart, parolasız ZIP içindeki her TXT açılmış boyutuna göre ayrı değerlendirilir. Sınırı aşan bir metin atlanır ve sıradaki dosyaya geçilir. ZIP64 desteklenmez.
+- Görsel önizleme için WhatsApp üzerinden indirilen tek bir medya dosyası en fazla 16 MiB, ZIP’teki bir medya eki en fazla 40 MiB olabilir. Önizleme atlanırsa mesaj yine sayılır.
+- WhatsApp bağlantısında bu TXT sınırı yoktur. Yerel köprü mesajları sırayla analiz eder. Arayüz, en fazla 16 sohbetlik gruplarla istatistikleri ve sohbet bilgilerini alır. Köprüye gönderilen tek bir JSON isteği 1 MiB ile sınırlıdır. Bu istek sohbet kimliklerini ve tarihleri içerir.
+- Eski mesaj istekleri her sohbet için tur başına 100 mesaj ister. Varsayılan olarak 4 tur denenir. API en fazla 8 tur kabul eder. Yeni geçmiş gelmezse veya istenen tarihe ulaşılırsa daha erken durur.
+- Analiz 2009–2099 aralığını ve sohbet başına her yıl en fazla 4.000 farklı gönderen adını destekler. Sohbet başlıkları 100, köprüdeki gönderen adları 120 karakterle sınırlandırılır. TXT ayrıştırıcısı en fazla 160 karakterlik gönderen adlarını tanır.
+- Her sohbet ve yıl için bir gönderenin ilk 4.096 farklı emojisi sayılır. 48 UTF-16 birimini aşan diziler atlanır. Sohbet ve emoji sıralamalarında ilk 5 gösterilir. Toplamlar bütün seçimi kapsar.

@@ -1,0 +1,31 @@
+{
+  "name": "goygoy",
+  "version": "1.2.0",
+  "private": true,
+  "description": "WhatsApp sohbetlerinden cihazında çalışan, paylaşılabilir hikâyeler ve istatistikler oluştur.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/emirhan-karaca/goygoy.git"
+  },
+  "bugs": "https://github.com/emirhan-karaca/goygoy/issues",
+  "scripts": {
+    "start": "node bridge/server.mjs",
+    "bundle": "node bundle.cjs",
+    "test": "node --test test.cjs test-bridge.cjs",
+    "smoke": "node smoke.cjs",
+    "check": "npm run bundle && npm test && npm run smoke",
+    "test:browser": "npm run bundle && node --test tests/browser.cjs",
+    "check:all": "npm run check && node --test tests/browser.cjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.2",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

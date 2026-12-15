@@ -1,0 +1,35 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="wa"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_wa"
+        android:shortcutShortLabel="@string/shortcut_wa_short"
+        android:shortcutLongLabel="@string/shortcut_wa_long">
+        <intent
+            android:action="dev.goygoy.app.SHORTCUT_WA"
+            android:targetPackage="dev.goygoy.app"
+            android:targetClass="dev.goygoy.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="files"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_files"
+        android:shortcutShortLabel="@string/shortcut_files_short"
+        android:shortcutLongLabel="@string/shortcut_files_long">
+        <intent
+            android:action="dev.goygoy.app.SHORTCUT_FILES"
+            android:targetPackage="dev.goygoy.app"
+            android:targetClass="dev.goygoy.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="demo"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_demo"
+        android:shortcutShortLabel="@string/shortcut_demo_short"
+        android:shortcutLongLabel="@string/shortcut_demo_long">
+        <intent
+            android:action="dev.goygoy.app.SHORTCUT_DEMO"
+            android:targetPackage="dev.goygoy.app"
+            android:targetClass="dev.goygoy.app.MainActivity" />
+    </shortcut>
+</shortcuts>

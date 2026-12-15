@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#100e18">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src blob:; script-src 'self'; worker-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Goygoy — WhatsApp Yıl Özetin</title>
+<meta name="description" content="En sık yazdığın kelime, favori GIF’in ve en hareketli sohbetin. WhatsApp yıl özetini cihazında oluştur.">
+<link rel="icon" href="art/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="design.css">
+</head>
+<body>
+<svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<symbol id="bubble" viewBox="0 0 48 48"><path fill="currentColor" d="M2 21.8C2 10.1 11.7 2 24.6 2 37.6 2 46 10.7 46 22.1 46 34 37 42 24.3 42c-2.5 0-4.8-.3-7-.9l-9 4.5c-1.9.9-3.2-.2-2.7-2.3l2-8.3A19 19 0 0 1 2 21.8Z"/><g fill="var(--face-ink,#100f14)" transform="rotate(-9 24 23)"><rect x="16.7" y="13" width="4" height="9" rx="2"/><rect x="27.3" y="13" width="4" height="9" rx="2"/><path d="M13.8 25.3C17 34.5 31 34.5 34.2 25.3" fill="none" stroke="var(--face-ink,#100f14)" stroke-width="3.6" stroke-linecap="round"/></g></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.5 2.2Q12 12.3 12 13.6M12 17h.01"/></symbol>
+<symbol id="chart" viewBox="0 0 24 24"><path stroke-width="3" d="M5 19v-6m7 6V5m7 14V9"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3.25"/></symbol>
+<symbol id="eye-off" viewBox="0 0 24 24"><path d="M2 2l20 20M5.1 8Q3.5 9.3 2 12q6 9 14 6m-6-13q7-1 12 7l-2.6 3M9 10a3.2 3.2 0 0 0 5 5"/></symbol>
+<symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3.5 3.5 0 0 1 0 6.5m2 3a5 5 0 0 1 4 5"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4.9a1.6 1.6 0 0 1 2.4-1.4l12 7.1a1.6 1.6 0 0 1 0 2.8l-12 7.1A1.6 1.6 0 0 1 6 19Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+<symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 14v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4"/></symbol>
+<symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/></symbol>
+<symbol id="ic-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><circle cx="6" cy="12" r="3"/><path d="m9 10.5 6.3-3.8M9 13.5l6.3 3.8"/></symbol>
+<symbol id="restart" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5Z"/><path d="m8.5 11.5 2.5 2.6 4.7-5"/></symbol>
+<symbol id="wa" viewBox="0 0 24 24"><path d="M21.8 11.75a9.77 9.77 0 0 1-14.49 8.56L2 21.8l1.43-5.15a9.78 9.78 0 1 1 18.37-4.9Z"/><path fill="currentColor" stroke="none" d="M9.1 6.6c-.35-.5-1-.43-1.42-.4C7 6.3 6 7.6 6 8.8c0 1.47 1.44 3.44 2.92 5.07 1.9 2.04 4.58 3.26 6.16 3.23 1.22-.03 2.7-.98 2.75-2.43.04-.46-.01-.58-.46-.81l-2.43-1.19c-.29-.12-.52-.22-.76.13l-1.05 1.26c-.2.24-.36.23-.7.07a9.36 9.36 0 0 1-3.32-3c-.23-.4-.17-.45.13-.8l.7-.86a.75.75 0 0 0 .08-.78Z"/></symbol>
+<symbol id="star" viewBox="0 0 80 80"><path fill="currentColor" d="M40 0C44 28 51 36 80 40 51 44 44 52 40 80 36 52 29 44 0 40 29 36 36 28 40 0Z"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 8q3 4 0 8m3-11q5 7 0 14"/></symbol>
+<symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/></symbol>
+</defs></svg>
+<div id="home">
+<header class="shell">
+  <div class="logo"><svg><use href="#bubble"/></svg>goygoy</div>
+  <nav aria-label="Bilgi">
+    <button data-open="help"><svg class="i"><use href="#question"/></svg>Nasıl çalışır?</button>
+    <button data-open="privacy" class="privacy"><svg class="i"><use href="#lock"/></svg>Gizlilik</button>
+  </nav>
+</header>
+<main class="shell">
+  <section class="pitch">
+    <div class="eyebrow"><svg class="i"><use href="#wa"/></svg> WHATSAPP YIL ÖZETİ</div>
+    <h1>Bu yıl çok<br><em>konuştun.<svg class="underline" viewBox="0 0 460 39" aria-hidden="true"><path pathLength="1" d="M6 31Q205 -5 453 12Q375 12 285 25" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></em></h1>
+    <p>En çok kime yazdın, hangi emojiyi abarttın?<br class="wide"> WhatsApp sohbetlerini yılın hikâyesine dönüştür.</p>
+    <button id="resume-card" class="resume-card" type="button" hidden>
+      <span class="resume-mark" aria-hidden="true"><svg><use href="#bubble"/></svg></span>
+      <span class="resume-copy">
+        <b>Özetine geri dön</b>
+        <small id="resume-meta"></small>
+      </span>
+      <span class="resume-go" aria-hidden="true"><svg class="i"><use href="#arrow"/></svg></span>
+    </button>
+    <div class="actions">
+      <button id="wa-hero-btn" class="btn primary" aria-label="WhatsApp Web ile bağlan" hidden><svg class="i"><use href="#wa"/></svg>WhatsApp ile bağlan</button>
+      <button id="start" class="btn primary"><svg class="i"><use href="#upload"/></svg>Sohbet ekle</button>
+      <button id="demo" class="btn secondary"><svg class="i"><use href="#play"/></svg>Demoyu izle</button>
+    </div>
+    <div class="trust"><div class="secure"><svg class="i"><use href="#shield"/></svg>Mesajların cihazında kalır.</div></div>
+  </section>
+  <section class="preview" aria-label="Örnek yıl özeti" aria-roledescription="Slayt gösterisi">
+    <div class="scene">
+      <div class="deck">
+        <div class="back left" aria-hidden="true"><div class="waves"></div></div>
+        <div class="back right" aria-hidden="true"><div class="waves"></div></div>
+        <div id="sample" role="button" aria-label="Örnek hikâyeyi aç" tabindex="0"></div>
+        <svg class="doodle" viewBox="0 0 92 90" fill="none" aria-hidden="true"><path d="M8 62q18 2 40 12M24 25q15 11 35 33M63 10q5 11 9 35" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg>
+        <div class="sparkles" aria-hidden="true"><svg><use href="#star"/></svg><svg><use href="#star"/></svg></div>
+        <svg class="heart" viewBox="0 0 140 130" aria-hidden="true">
+          <defs>
+            <radialGradient id="h" cx="37%" cy="27%" r="77%"><stop stop-color="#ff929b"/><stop offset=".39" stop-color="#ff355d"/><stop offset=".65" stop-color="#ff0c55"/><stop offset=".86" stop-color="#c60353"/><stop offset=".94" stop-color="#f80758"/><stop offset="1" stop-color="#ff7394"/></radialGradient>
+            <radialGradient id="shine" cx=".58" cy=".38" r=".54"><stop stop-color="#fff"/><stop offset=".38" stop-color="#fff3e9"/><stop offset="1" stop-color="#ffd4d4" stop-opacity="0"/></radialGradient>
+            <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#ffe9f4"/><stop offset=".5" stop-color="#ff3165"/><stop offset="1" stop-color="#ff84c2"/></linearGradient>
+            <radialGradient id="lobe"><stop stop-color="#ff888e"/><stop offset="1" stop-color="#ff355d" stop-opacity="0"/></radialGradient>
+          </defs>
+          <path d="M69 27C35-13-9 19 7 60 15 81 42 106 63 120Q70 125 77 120C102 103 126 78 133 58 147 15 99-10 69 27Z" fill="url(#h)" stroke="url(#rim)" stroke-width="2"/>
+          <ellipse cx="101" cy="36" rx="31" ry="26" fill="url(#lobe)"/>
+          <ellipse cx="28" cy="30" rx="17" ry="9" fill="url(#shine)" transform="rotate(-42 28 30)"/>
+          <ellipse cx="95" cy="22" rx="13" ry="6" fill="url(#shine)" transform="rotate(-20 95 22)"/>
+          <path d="M13 56Q30 92 66 113M102 92Q127 69 130 47" stroke="#ff8ec0" stroke-opacity=".55" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        </svg>
+        <svg class="lilstar" aria-hidden="true"><use href="#star"/></svg>
+        <div class="typing" aria-hidden="true"><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="carousel">
+      <button id="sample-prev" class="round" aria-label="Önceki örnek kart"><svg class="i flip"><use href="#arrow"/></svg></button>
+      <div class="pager" id="dots" role="group" aria-label="Örnek kartlar"></div>
+      <button id="sample-next" class="round" aria-label="Sonraki örnek kart"><svg class="i"><use href="#arrow"/></svg></button>
+    </div>
+  </section>
+</main>
+</div>
+
+<dialog id="help" aria-labelledby="help-title">
+  <button class="round cross" data-close aria-label="Kapat"><svg class="i"><use href="#close"/></svg></button>
+  <h2 id="help-title">Nasıl çalışır?</h2>
+  <div class="switch" role="group" aria-label="Telefonun"><button aria-pressed="true" data-os="android">Android</button><button aria-pressed="false" data-os="ios">iPhone</button></div>
+  <ol>
+    <li><b>WhatsApp’ta bir sohbet aç.</b><p id="os-step">Sağ üstteki üç noktadan “Diğer” ve ardından “Sohbeti dışa aktar”ı seç.</p></li>
+    <li><b>Dosyayı kaydet.</b><p>Metin analizi için medyasız dışa aktarabilirsin. GIF ve çıkartmaları kartta görmek için medyayı ekle ve ZIP’i sakla.</p></li>
+    <li><b>Sohbetleri birlikte seç.</b><p>TXT veya ZIP dosyalarını ekle, yılı ve ismini seç. Yıl özetin hazır!</p></li>
+  </ol>
+  <p class="hint">Sadece dosyalarda bulunan mesajlar sayılır. WhatsApp dışa aktarırken eski mesajları atlayabilir. Aynı sohbetin farklı kopyalarını birlikte seçme.</p>
+  <button class="btn primary full" data-open="imports"><svg class="i"><use href="#upload"/></svg>Sohbet ekle</button>
+</dialog>
+<dialog id="privacy" aria-labelledby="privacy-title">
+  <button class="round cross" data-close aria-label="Kapat"><svg class="i"><use href="#close"/></svg></button>
+  <h2 id="privacy-title">Gizlilik</h2>
+  <h3>Veriler sadece kendi cihazında</h3>
+  <p>Çevrimdışı modda Goygoy hiçbir ağ isteği yapmaz, yalnızca seçtiğin dışa aktarım dosyalarını tarayıcı belleğinde okur.</p>
+  <h3>Yerel WhatsApp Web köprüsü</h3>
+  <p>WhatsApp Web bağlantısını kendi bilgisayarındaki yerel köprü yönetir. Oturum anahtarları diske yazılmaz. “Bağlantıyı kes” ile köprüdeki oturumu kapatabilirsin. Sayfaya aktardığın sohbetleri de silmek için “Tümünü temizle” seçeneğini kullan.</p>
+  <h3>Paylaşım senin elinde</h3>
+  <p>Göz simgesi isimleri, profil fotoğraflarını, sık kullanılan kelimeleri ve medya önizlemelerini gizler. Genel özetin son kartı bu bilgileri içermez. Tek kart ve ikili özet indirirken görünür bilgileri kontrol et.</p>
+  <button class="btn primary full" data-close>Anladım</button>
+</dialog>
+<dialog id="imports" aria-labelledby="upload-title">
+  <button class="round cross" data-close aria-label="Kapat"><svg class="i"><use href="#close"/></svg></button>
+  <div class="import-head">
+  <h2 id="upload-title">Sohbet ekle</h2>
+  <div class="switch source-switch" role="group" aria-label="Veri kaynağı">
+    <button id="tab-wa" aria-pressed="false"><svg class="i"><use href="#wa"/></svg>WhatsApp Web</button>
+    <button id="tab-files" aria-pressed="true"><svg class="i"><use href="#upload"/></svg>Dosya yükle</button>
+  </div>
+  </div>
+
+  <div id="panel-wa" hidden>
+    <div id="wa-offline" class="wa-offline">
+      <p>WhatsApp Web’den otomatik veri çekmek için uygulamayı yerel köprüyle aç. Verilerin yine yalnızca kendi bilgisayarında işlenir.</p>
+      <div class="cmd-box"><code>npm start</code></div>
+      <small>Terminalde proje klasöründe <b>npm start</b> çalıştır ve açılan <b>http://127.0.0.1:4173</b> adresinden bağlan. Çevrimdışı tek dosya sürümünde “Dosya yükle” sekmesini kullanabilirsin.</small>
+    </div>
+
+    <div id="wa-live" hidden>
+      <div class="wa-settings">
+      <div id="wa-bar" class="wa-bar" hidden>
+        <div class="wa-who"><span class="wa-dot" aria-hidden="true"></span><b id="wa-account">Bağlı</b></div>
+        <button id="wa-disconnect" class="wa-link-danger">Bağlantıyı kes</button>
+      </div>
+
+      <div id="wa-sync-card" class="wa-sync-card" data-state="waiting" hidden>
+        <div class="wa-sync-head">
+          <span class="wa-sync-badge" aria-hidden="true"></span>
+          <b id="wa-sync-title">Sohbet geçmişi bekleniyor…</b>
+        </div>
+        <div id="wa-progress-wrap" class="wa-progress-wrap">
+          <div class="wa-progress-track"><div id="wa-progress-bar" class="wa-progress-bar"></div></div>
+        </div>
+        <small id="wa-progress-text" role="status"></small>
+      </div>
+
+      <button id="wa-settings-toggle" aria-expanded="false" aria-controls="wa-options"><svg class="i"><use href="#calendar"/></svg><span id="wa-date-short"></span><b>Tarih ve rehber</b></button>
+      <div id="wa-options">
+      <div id="wa-date-card" class="wa-date-card">
+        <div class="wa-date-head">
+          <span>Aktarılacak tarih aralığı</span>
+          <div class="wa-presets" role="group" aria-label="Hızlı tarih seçimi">
+            <button id="wa-preset-year" type="button" aria-pressed="true">Bu yıl</button>
+            <button id="wa-preset-90d" type="button" aria-pressed="false">Son 90 gün</button>
+            <button id="wa-preset-custom" type="button" aria-pressed="false">Özel</button>
+          </div>
+        </div>
+        <div class="date-grid">
+          <label>Başlangıç<input id="wa-from" type="date"></label>
+          <label>Bitiş<input id="wa-to" type="date"></label>
+        </div>
+        <small id="wa-date-note">Yalnızca seçili tarih aralığındaki mesajlar aktarılır.</small>
+      </div>
+      <div id="wa-contacts" hidden>
+        <b><svg class="i"><use href="#people"/></svg>Rehber adları</b>
+        <small id="wa-contact-note" role="status">Eksik adları telefonundan dışa aktardığın VCF dosyasıyla eşleştirebilirsin. Dosya bu sekmede okunur.</small>
+        <input id="wa-vcf" type="file" accept=".vcf,text/vcard,text/x-vcard" hidden>
+        <button id="wa-vcf-open" type="button">VCF dosyası seç</button>
+        <button id="wa-vcf-clear" type="button" hidden>Kaldır</button>
+      </div>
+      </div>
+
+      <div id="wa-status" role="status"></div>
+
+      <div id="wa-connect-box">
+        <button id="wa-connect" class="btn primary full"><svg class="i"><use href="#wa"/></svg>QR kod ile bağlan</button>
+        <small class="wa-note">Oturum yalnızca bellekte tutulur; bağlantıyı kestiğinde cihaz eşleşmesi kaldırılır.</small>
+      </div>
+
+      <div id="wa-qr-box" class="wa-qr-box" hidden>
+        <div class="wa-qr-plate"><img id="wa-qr-img" alt="WhatsApp Web QR kodu"></div>
+        <p class="wa-qr-help">Telefonunda <b>WhatsApp → Bağlı Cihazlar → Cihaz Bağla</b> adımlarından kodu okut.</p>
+        <button id="wa-cancel" class="btn secondary full">İptal</button>
+      </div>
+      </div>
+
+      <div id="wa-picker" class="wa-picker" hidden>
+        <div class="wa-toolbar">
+          <div class="wa-search-row">
+            <label class="wa-search"><svg class="i"><use href="#search"/></svg><input id="wa-search" type="search" placeholder="Ad veya numara ara" aria-label="Sohbet ara" autocomplete="off"></label>
+            <select id="wa-sort" aria-label="Sohbetleri sırala">
+              <option value="count">En çok mesaj</option>
+              <option value="recent">En yeni</option>
+              <option value="name">İsim A–Z</option>
+            </select>
+          </div>
+          <div class="wa-filters" role="group" aria-label="Sohbet türü">
+            <button id="wa-filter-all" type="button" aria-pressed="true">Tümü</button>
+            <button id="wa-filter-dm" type="button" aria-pressed="false">Kişiler</button>
+            <button id="wa-filter-group" type="button" aria-pressed="false">Gruplar</button>
+            <button id="wa-filter-selected" type="button" aria-pressed="false">Seçili</button>
+          </div>
+        </div>
+        <div class="wa-pick-meta">
+          <small id="wa-results"></small>
+          <div class="wa-pick-actions">
+            <button id="wa-select-all" type="button">Tümünü seç</button>
+            <button id="wa-deselect" type="button">Seçimi kaldır</button>
+          </div>
+        </div>
+        <div id="wa-chat-list" class="wa-chat-list" role="list" aria-label="Sohbetler"></div>
+        <div class="wa-selection">
+          <div class="wa-pick-meta">
+            <b id="wa-pick-summary" role="status"></b>
+            <button id="wa-select-none" type="button">Tümünü temizle</button>
+          </div>
+          <small id="wa-selected-note"></small>
+          <button id="wa-fetch-older" type="button" class="under" hidden>Seçili sohbetlerde daha eski mesajları telefondan iste</button>
+          <button id="wa-import-btn" class="btn primary full" disabled>Seçili sohbetleri aktar</button>
+          <small class="wa-note">Kelime sıklıkları cihazında hesaplanır. Favori GIF ve çıkartma kart açıldığında WhatsApp’tan alınır.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel-files">
+    <p>Sohbetlerini TXT veya ZIP olarak ekle. GIF ve çıkartmaları görmek için medya içeren ZIP’i seç.</p>
+    <input id="files" type="file" accept=".txt,.zip,text/plain,application/zip" multiple hidden>
+    <button id="drop"><svg class="i"><use href="#upload"/></svg><b>Dosya seç veya buraya bırak</b><small>TXT veya ZIP · Birden fazla seçebilirsin</small></button>
+    <button class="under" data-open="help">Sohbetimi nasıl dışa aktarırım?</button>
+  </div>
+
+  <div id="alerts" role="status"></div>
+  <div id="setup" hidden>
+    <div class="fileline"><b id="selected"></b><button id="clear">Tümünü temizle</button></div>
+    <div id="filelist"></div>
+    <div class="fields">
+      <label>Yıl<select id="year"></select></label>
+      <label>Kim yazdı?<select id="sender"></select></label>
+    </div>
+    <div class="range-bar">
+      <button id="range-toggle" type="button" class="under-inline">Özel tarih aralığı seç</button>
+    </div>
+    <div id="range-box" class="range-box" hidden>
+      <div class="date-grid">
+        <label>Başlangıç<input id="date-from" type="date"></label>
+        <label>Bitiş<input id="date-to" type="date"></label>
+      </div>
+      <button id="range-this-year" type="button" class="wa-pill-btn">Sadece bu yıl</button>
+    </div>
+    <div id="coverage" role="status"></div>
+  </div>
+  <details id="file-limits"><summary>Tarih biçimi ve sınırlar</summary>
+    <label>Tarih sırası<select id="order"><option value="auto">Otomatik · belirsizse gün/ay/yıl</option><option value="dmy">Gün / ay / yıl</option><option value="mdy">Ay / gün / yıl</option></select></label>
+    <small>Her TXT dosyası en fazla 40 MB olabilir. ZIP içindeki metinler ayrı ayrı değerlendirilir. Aynı dosya tek kez sayılır. Aynı sohbetin farklı sürümlerinden sadece birini ekle.</small>
+  </details>
+  <button class="btn primary full" id="analyze" disabled>Özetimi oluştur</button>
+  <div class="secure"><svg class="i"><use href="#shield"/></svg>Analiz sadece bu cihazda yapılır.</div>
+</dialog>
+<dialog id="story" aria-label="Yıl özeti hikâyeleri">
+  <div class="player">
+    <div class="player-top">
+      <span id="mode"></span>
+      <button type="button" id="next-song" title="Sonraki parçaya geç" hidden><i aria-hidden="true"></i><span></span><svg class="i" aria-hidden="true"><use href="#arrow"/></svg></button>
+      <button class="round" id="shot-card" aria-label="Bu kartı PNG indir" title="Bu kartı PNG indir"><svg class="i"><use href="#ic-download"/></svg></button>
+      <button class="round" id="mask" aria-label="İsimleri gizle" aria-pressed="false"><svg class="i"><use href="#eye"/></svg></button>
+      <button class="round" id="music" aria-label="Müziği aç" aria-pressed="false"><svg class="i"><use href="#silent"/></svg></button>
+      <button class="round" id="pause-btn" aria-label="Duraklat"><svg class="i"><use href="#pause"/></svg></button>
+      <button class="round" data-close aria-label="Kapat"><svg class="i"><use href="#close"/></svg></button>
+    </div>
+    <div class="progress" id="timeline"></div>
+    <div id="live" aria-live="polite"></div>
+    <div class="theme-bar" id="theme-bar" role="group" aria-label="Poster rengi" hidden>
+      <button type="button" data-theme="purple" aria-pressed="true" aria-label="Mor ve lime tema" title="Mor–Lime"></button>
+      <button type="button" data-theme="night" aria-pressed="false" aria-label="Gece siyahı tema" title="Gece Siyahı"></button>
+      <button type="button" data-theme="coral" aria-pressed="false" aria-label="Mercan ve pembe tema" title="Mercan"></button>
+      <button type="button" data-theme="mint" aria-pressed="false" aria-label="Nane tema" title="Nane"></button>
+    </div>
+    <div class="controls">
+      <button class="navbtn" id="prev" aria-label="Önceki kart"><svg class="i flip"><use href="#arrow"/></svg></button>
+      <button class="navbtn" id="details-btn"><svg class="i"><use href="#chart"/></svg>Detayları gör</button>
+      <button class="navbtn" id="next" aria-label="Sonraki kart"><svg class="i"><use href="#arrow"/></svg></button>
+    </div>
+    <div class="save" hidden id="save">
+      <button class="round" id="back-final" aria-label="Önceki karta dön"><svg class="i flip"><use href="#arrow"/></svg></button>
+      <button class="btn primary" id="download"><svg class="i"><use href="#ic-download"/></svg>Kartı indir</button>
+      <button class="btn secondary" id="share" hidden><svg class="i"><use href="#ic-share"/></svg>Paylaş</button>
+      <button class="round" id="replay" aria-label="Baştan izle"><svg class="i"><use href="#restart"/></svg></button>
+    </div>
+    <button class="navbtn" id="duo-back" hidden><svg class="i flip"><use href="#arrow"/></svg>Ana hikâyeye dön</button>
+    <button class="navbtn" id="details-final" hidden><svg class="i"><use href="#chart"/></svg>Detayları gör</button>
+    <button class="under" id="other">Kendi özetini oluştur</button>
+    <div id="feedback" role="status"></div>
+  </div>
+</dialog>
+<dialog id="report" aria-labelledby="report-title">
+  <div class="report-head">
+    <div><small id="report-period"></small><h2 id="report-title">Detaylı özet</h2></div>
+    <button class="round" id="report-mask" aria-label="İsimleri gizle"></button>
+    <button class="round" data-close aria-label="Hikâyeye dön"><svg class="i"><use href="#close"/></svg></button>
+  </div>
+  <div id="report-totals" class="report-totals"></div>
+  <p id="report-summary"></p>
+  <section class="report-section activity">
+    <div class="chart-head">
+      <h3>Mesaj trafiği</h3>
+      <div class="chart-switch" role="group" aria-label="Zaman dilimi">
+        <button data-chart="hours">Saat</button>
+        <button data-chart="days">Gün</button>
+        <button data-chart="months">Ay</button>
+      </div>
+    </div>
+    <div class="chart-head">
+      <output id="chart-readout"></output>
+      <select id="chart-year" aria-label="Grafik yılı" hidden></select>
+    </div>
+    <div id="report-chart" role="group" aria-label="Mesaj sayıları"></div>
+    <div id="report-activity"></div>
+  </section>
+  <div id="report-body"></div>
+  <button class="btn primary full" data-close><svg class="i flip"><use href="#arrow"/></svg>Hikâyeye dön</button>
+</dialog>
+<script src="engine.js"></script>
+<script src="main.js"></script>
+<script src="details.js"></script>
+<script src="import.js"></script>
+<script src="save.js"></script>
+</body>
+</html>

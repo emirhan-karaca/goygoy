@@ -1,0 +1,302 @@
+'use strict';
+let records=[],busy=false,listVersion=0,customRangeOn=false;
+const nextPaint=()=>new Promise(r=>setTimeout(r,16));
+let parseWorker=null,workerFailed=false,workerReqId=0;
+const workerPending=new Map();
+function getParseWorker(){
+ if(workerFailed)return null;
+ if(parseWorker)return parseWorker;
+ if(typeof Worker!=='function'||typeof Blob!=='function'||typeof URL==='undefined'||typeof URL.createObjectURL!=='function'||typeof Goygoy._factory!=='function'){
+   workerFailed=true;return null;
+ }
+ try{
+   const code=`
+     'use strict';
+     const Goygoy=(${Goygoy._factory.toString()})();
+     self.onmessage=async e=>{
+       const {id,entry,order}=e.data;
+       try{
+         const result=await Goygoy.parseEntry(entry,order);
+         self.postMessage({id,ok:true,...result});
+       }catch(err){
+         self.postMessage({id,ok:false,error:err instanceof RangeError?'Dosya biçimi geçersiz.':(err.message||'Okunamadı.')});
+       }
+     };`;
+   const blobUrl=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+   const w=new Worker(blobUrl);
+   URL.revokeObjectURL(blobUrl);
+   w.onmessage=e=>{
+     const job=workerPending.get(e.data.id);
+     if(!job)return;
+     workerPending.delete(e.data.id);
+     if(e.data.ok)job.resolve(e.data);
+     else job.reject(new Error(e.data.error||'Dosya okunamadı.'));
+   };
+   w.onerror=()=>{
+     workerFailed=true;
+     if(parseWorker===w)parseWorker=null;
+     for(const [,job] of workerPending)job.reject(new Error('__WORKER_FALLBACK__'));
+     workerPending.clear();
+   };
+   parseWorker=w;
+   return w;
+ }catch{
+   workerFailed=true;return null;
+ }
+}
+function runWorkerJob(msg){
+ const w=getParseWorker();
+ if(!w)return Promise.reject(new Error('__WORKER_FALLBACK__'));
+ const id=++workerReqId;
+ return new Promise((resolve,reject)=>{
+   workerPending.set(id,{resolve,reject});
+   try{w.postMessage({...msg,id});}
+   catch(err){workerPending.delete(id);reject(err);}
+ });
+}
+async function parseEntryAsync(entry,order){
+ if(getParseWorker()){
+   try{return await runWorkerJob({entry,order});}
+   catch(e){if(e.message!=='__WORKER_FALLBACK__')throw e;}
+ }
+ return Goygoy.parseEntry(entry,order);
+}
+async function isDuplicate(entry,checksum){
+ // Compare the actual bytes if both length and checksum match.
+ for(const record of records){
+   if(!record.entry || record.checksum!==checksum || record.entry.len!==entry.len)continue;
+   const a=await Goygoy.extract(record.entry),b=await Goygoy.extract(entry);
+   if(a.every((v,i)=>b[i]===v))return true;
+ }
+ return false;
+}
+function localIsoToday(){
+ const d=new Date();
+ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function thisYearRange(){
+ const y=new Date().getFullYear();
+ return {from:y+'-01-01',to:localIsoToday()};
+}
+function warn(msg){$('alerts').textContent=msg}
+function setImportTab(mode){
+ const isWa=mode==='wa';
+ $('tab-files').setAttribute('aria-pressed',String(!isWa));
+ $('tab-wa').setAttribute('aria-pressed',String(isWa));
+ $('panel-files').hidden=isWa;
+ $('panel-wa').hidden=!isWa;
+ $('analyze').hidden=isWa&&!records.length;
+ $('file-limits').hidden=isWa||Boolean(records.length&&!records.some(c=>c.entry));
+}
+$('tab-files').onclick=()=>setImportTab('files');
+$('tab-wa').onclick=()=>setImportTab('wa');
+$('start').onclick=()=>{setImportTab('files');openDialog('imports');};
+document.querySelector('[data-open="imports"]').onclick=$('start').onclick;
+function lockControls(state){
+ busy=state;
+ for(const id of ['files','drop','clear','order','sender','year','date-from','date-to','range-toggle','range-this-year'])$(id).disabled=state;
+ $('filelist').inert=state;
+ $('analyze').disabled=state||records.length===0;
+}
+function activeTarget(){
+ if(customRangeOn){
+   const from=$('date-from').value||null, to=$('date-to').value||null;
+   return {from,to};
+ }
+ return +$('year').value;
+}
+function syncRangeUi(){
+ $('range-box').hidden=!customRangeOn;
+ $('range-toggle').textContent=customRangeOn?'Yıl seçimine dön':'Özel tarih aralığı seç';
+ $('year').disabled=busy||customRangeOn;
+}
+async function addFiles(files) {
+ if(busy||files.length===0)return;
+ const problems=[];
+ lockControls(true);
+ try{
+   let i=0;
+   for(const file of files){
+     warn('Cihazında okunuyor… '+(++i)+' / '+files.length);
+     await nextPaint();
+     try{
+       for await(const entry of Goygoy.fileEntries(file)){
+         try{
+           const {stats,checksum}=await parseEntryAsync(entry,$('order').value);
+           if(await isDuplicate(entry,checksum)){problems.push('Aynı dosya sadece bir kez sayıldı.');continue}
+           const title=entry.label==='Sohbet'?'Sohbet '+(++listVersion):entry.label;
+           records.push({label:title,entry,checksum,source:'file',...stats});
+           if(records.length%10===0){
+             warn(fmt(records.length)+' sohbet okundu…');
+             await nextPaint();
+           }
+         }catch(e){problems.push(entry.label+' · '+e.message);}
+       }
+     }catch(e){problems.push(file.name+' · '+(e instanceof RangeError?'Dosya biçimi geçersiz.':e.message))}
+   }
+ }finally{
+   lockControls(false);renderSetup();warn([...new Set(problems)].slice(0,3).join(' '));
+ }
+}
+async function ingestBridgeChats(payload){
+ if(busy||!payload||!Array.isArray(payload.chats)||!payload.chats.length)return {added:0,problems:['Aktarılacak sohbet bulunamadı.']};
+ const problems=[];
+ let added=0;
+ lockControls(true);
+ try{
+   // Only replace a user's existing files once at least one new chat has parsed.
+   const pending=payload.replace?[]:records.slice();
+   const knownIds=new Set(pending.map(rec=>rec.jid).filter(Boolean));
+   for(const item of payload.chats){
+     if(item.jid&&knownIds.has(item.jid))continue;
+     try{
+       const stats=item.stats||Goygoy.parse(String(item.text||''),'auto');
+       const title=String(item.label||'Sohbet').slice(0,100)||('Sohbet '+(++listVersion));
+       const rec={label:title,jid:item.jid,source:'wa',_meName:payload.preferredSender||null,...stats};
+       if(item.jid)knownIds.add(item.jid);
+       if(typeof item.isGroup==='boolean')rec.isGroup=item.isGroup;
+       if(typeof item.avatar==='string'&&item.avatar.startsWith('data:image/'))rec.avatar=item.avatar;
+       if(Array.isArray(item.topGifs))rec.topGifs=item.topGifs;
+       if(Array.isArray(item.topStickers))rec.topStickers=item.topStickers;
+       pending.push(rec);
+       added++;
+     }catch(e){problems.push((item.label||'Sohbet')+' · '+e.message)}
+   }
+   if(added)records=pending;
+   if(added&&payload.from&&payload.to){
+     customRangeOn=true;
+     $('date-from').value=payload.from;
+     $('date-to').value=payload.to;
+   }
+ }finally{
+   lockControls(false);
+   renderSetup(added?payload.preferredSender||null:null);
+   if(added){setImportTab('files');$('analyze').hidden=false;}
+   warn([...new Set(problems)].slice(0,3).join(' '));
+ }
+ return {added,problems};
+}
+$('files').onchange=e=>{const arr=Array.from(e.target.files);e.target.value='';addFiles(arr)};
+$('drop').onclick=()=>$('files').click();
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('hot')};
+$('drop').ondragleave=()=>$('drop').classList.remove('hot');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('hot');addFiles(Array.from(e.dataTransfer.files))};
+$('clear').onclick=()=>{if(!busy){records=[];warn('');renderSetup()}};
+$('order').onchange=async()=>{
+ if(busy||!records.length)return;
+ lockControls(true);warn('Tarihler okunuyor…');await nextPaint();
+ try{
+   const changed=[];
+   for(const c of records)changed.push(c.entry?{...c,...(await parseEntryAsync(c.entry,$('order').value)).stats}:c);
+   records=changed;warn('');
+ }catch{
+   warn('Bu biçimle bazı dosyalar okunamadı. Tarih biçimi otomatik olarak ayarlandı.');
+   $('order').value='auto';
+   const recovered=[];
+   for(const c of records){
+     try{recovered.push(c.entry?{...c,...(await parseEntryAsync(c.entry,'auto')).stats}:c);}
+     catch{recovered.push(c);}
+   }
+   records=recovered;
+ }
+ lockControls(false);renderSetup();
+};
+$('range-toggle').onclick=()=>{
+ if(busy)return;
+ customRangeOn=!customRangeOn;
+ if(customRangeOn&&!$('date-from').value&&!$('date-to').value){
+   const cur=thisYearRange();
+   const yr=+$('year').value;
+   if(yr&&yr!==new Date().getFullYear()){
+     $('date-from').value=yr+'-01-01';$('date-to').value=yr+'-12-31';
+   }else{
+     $('date-from').value=cur.from;$('date-to').value=cur.to;
+   }
+ }
+ syncRangeUi();renderSenders();
+};
+$('range-this-year').onclick=()=>{
+ if(busy)return;
+ const cur=thisYearRange();
+ customRangeOn=true;$('date-from').value=cur.from;$('date-to').value=cur.to;
+ syncRangeUi();renderSenders();
+};
+$('date-from').onchange=()=>{
+ if($('date-to').value&&$('date-from').value>$('date-to').value)$('date-to').value=$('date-from').value;
+ renderSenders();
+};
+$('date-to').onchange=()=>{
+ if($('date-from').value&&$('date-to').value&&$('date-to').value<$('date-from').value)$('date-from').value=$('date-to').value;
+ renderSenders();
+};
+function renderSetup(preferredSender=null){
+ if(!records.length){
+   window.GoygoyBridge?.clearReactionCache?.();
+   customRangeOn=false;listVersion=0;
+   $('date-from').value='';$('date-to').value='';
+   if(parseWorker&&!workerPending.size){parseWorker.terminate();parseWorker=null;}
+ }
+ const old=$('year').value;
+ $('setup').hidden=!records.length;
+ $('drop').classList.toggle('compact',!!records.length);
+ $('drop').querySelector('b').textContent=records.length?'Başka sohbet ekle':window.GoygoyAndroid?'Telefondan dosya seç':'Dosya seç veya buraya bırak';
+ $('selected').textContent=records.length+' sohbet';
+ $('analyze').disabled=!records.length||busy;
+ setImportTab($('panel-files').hidden?'wa':'files');
+ $('filelist').replaceChildren();
+ const years=new Set();
+ for(const rec of records){
+   for(const yr of rec.years.keys())years.add(yr);
+   const div=document.createElement('div');div.className='item';
+   const text=document.createElement('span');text.textContent=rec.label;text.title=rec.label;
+   const count=document.createElement('small');count.textContent=(rec.source==='wa'?'WA · ':'')+fmt(rec.total)+' mesaj';
+   const btn=document.createElement('button');btn.className='round';btn.setAttribute('aria-label',rec.label+' dosyasını çıkar');btn.innerHTML=icon('close');
+   btn.onclick=()=>{records=records.filter(c=>c!==rec);warn('');renderSetup()};
+   div.append(text,count,btn);$('filelist').append(div);
+ }
+ $('year').replaceChildren(...[...years].sort((a,b)=>b-a).map(y=>new Option(y,y)));
+ if(years.has(+old))$('year').value=old;
+ syncRangeUi();
+ renderSenders(preferredSender);
+}
+function renderSenders(preferredSender=null){
+ const old=preferredSender!==null?preferredSender:$('sender').value;
+ const byName=records.length?Goygoy.sendersIn(records,activeTarget()):new Map();
+ const senders=[...byName].sort((a,b)=>b[1]-a[1]);
+ $('sender').replaceChildren(new Option('Herkes',''),...senders.map(([name,count])=>new Option(name+' · '+fmt(count),name)));
+ if(byName.has(old))$('sender').value=old;
+ displayCoverage();
+}
+function current(){return Goygoy.summarize(records,activeTarget(),$('sender').value||null)}
+function displayCoverage(){
+ if(!records.length){$('coverage').textContent='';syncResumeShortcut(null);return}
+ if(customRangeOn&&!$('date-from').value&&!$('date-to').value){
+   $('coverage').textContent='Başlangıç veya bitiş tarihi seç.';
+   $('analyze').disabled=true;syncResumeShortcut(null);return;
+ }
+ const a=current();
+ $('analyze').disabled=busy||!a.total;
+ if(!a.total){
+   $('coverage').textContent='Seçili tarih aralığında mesaj bulunamadı. Tarih aralığını veya yılı genişlet.';
+   syncResumeShortcut(null);
+   return;
+ }
+ syncResumeShortcut(a);
+ let text=a.chatCount+' sohbet · '+fmt(a.total)+' mesaj · '+fmt(a.days)+' aktif gün.';
+ if(!a.personal)text+=' Kendi mesajlarını görmek için ismini seç.';
+ if(records.some(c=>c.ambiguous))text+=' Belirsiz tarihler gün/ay/yıl kabul edildi.';
+ const skipped=records.reduce((s,c)=>s+c.bad,0);
+ if(skipped)text+=' Geçersiz tarihli '+fmt(skipped)+' satır atlandı.';
+ $('coverage').textContent=text;
+}
+$('year').onchange=()=>renderSenders();
+$('sender').onchange=displayCoverage;
+$('analyze').onclick=()=>{if(!busy&&records.length){const a=current();if(a.total)play(a)}};
+function summarizeChatByRef(ref){
+ if(!ref||!records.length)return null;
+ const chat=Number.isInteger(ref.recordIndex) ? records[ref.recordIndex]
+   : records.find(c=>ref.jid?c.jid===ref.jid:c.label===ref.label);
+ return chat?Goygoy.summarizeChat(chat,activeTarget(),$('sender').value||null):null;
+}
+function rememberAvatar(jid,url){const chat=records.find(c=>c.jid===jid);if(chat)chat.avatar=url;}
+window.GoygoyBridge={rememberAvatar,ingestChats:ingestBridgeChats,setImportTab,openImports:mode=>{openDialog('imports');if(mode)setImportTab(mode);},thisYearRange,format:fmt,summarizeChatByRef};

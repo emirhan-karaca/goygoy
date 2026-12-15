@@ -1,0 +1,16 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#100e18</item>
+        <item name="android:colorBackground">#100e18</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:windowSplashScreenBackground">#100e18</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_goygoy</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#211537</item>
+    </style>
+</resources>
