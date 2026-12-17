@@ -13,6 +13,7 @@ Yerel sunucunun doğrudan bağımlılıkları [Baileys](https://github.com/Whisk
 
 ## Android
 
+- [Lottie Android](https://github.com/airbnb/lottie-android) 6.7.1 (Airbnb, Apache 2.0) hareketli vektör çıkartmalarından cihazda bir önizleme karesi üretir.
 - [AndroidX](https://android.googlesource.com/platform/frameworks/support/) ve [Kotlin](https://github.com/JetBrains/kotlin) bileşenleri Apache 2.0 kapsamındadır. Derleme için kullanılan [Gradle Wrapper](https://github.com/gradle/gradle) da Apache 2.0 lisanslıdır.
 - [whatsmeow](https://pkg.go.dev/go.mau.fi/whatsmeow) ve [go.mau.fi/util](https://pkg.go.dev/go.mau.fi/util) Mozilla Public License 2.0 kapsamındadır. [go-sqlite3](https://github.com/mattn/go-sqlite3) MIT lisanslıdır.
 - Yerel bağlantı kitaplığı [go.mau.fi/libsignal](https://pkg.go.dev/go.mau.fi/libsignal) v0.2.3 içerir. Birleşik APK [GNU GPL sürüm 3](https://www.gnu.org/licenses/gpl-3.0.html) koşullarıyla dağıtılır. Goygoy’a ait kaynak dosyaları ayrıca Apache 2.0 ile kullanılabilir. [Apache Software Foundation’ın uyumluluk açıklaması](https://www.apache.org/licenses/GPL-compatibility.html) bu ayrımı açıklar.

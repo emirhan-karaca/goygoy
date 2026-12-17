@@ -134,6 +134,7 @@ export function formatLocalClock(tsSec) {
 
 export function sanitizeSenderName(name) {
   const cleaned = String(name || '')
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\uFEFF]/g, '')
     .replace(/[\r\n\u0000-\u001f]+/g, ' ')
     .replace(/:/g, ' ')
     .replace(/\s+/g, ' ')
@@ -167,7 +168,7 @@ function visibleContent(raw) {
         item.stickerMessage?.viewOnce || item.ptvMessage?.viewOnce) return null;
     const wrapper = item.ephemeralMessage || item.documentWithCaptionMessage || item.editedMessage ||
       item.associatedChildMessage || item.pollCreationOptionImageMessage ||
-      item.groupStatusMessage || item.groupStatusMessageV2 || item.audioStickerMessage;
+      item.groupStatusMessage || item.groupStatusMessageV2 || item.audioStickerMessage || item.lottieStickerMessage;
     if (!wrapper) return item;
     item = wrapper.message;
   }
@@ -260,14 +261,14 @@ function contentSignature(content) {
   if (!target) return null;
   const sha = bytesToBase64(target.obj.fileSha256);
   const location = target.obj.directPath || target.obj.url;
-  const id = sha || (location && createHash('sha256').update(location).digest('base64'));
-  if (!id) return null;
   const rawThumb = target.kind === 'sticker'
     ? (target.obj.pngThumbnail || target.obj.jpegThumbnail)
     : (target.obj.jpegThumbnail || target.obj.pngThumbnail);
   const thumbB64 = bytesToBase64(rawThumb);
-  const thumbMime = target.kind === 'sticker' && target.obj.pngThumbnail ? 'image/png' : 'image/jpeg';
-  const thumb = thumbB64 && thumbB64.length <= 64000 ? `data:${thumbMime};base64,${thumbB64}` : null;
+  const id = sha || ((location || thumbB64) && createHash('sha256').update(location || thumbB64).digest('base64'));
+  if (!id) return null;
+  const thumbMime = thumbB64 && rasterType(Buffer.from(thumbB64, 'base64'));
+  const thumb = thumbMime && thumbB64.length <= 87384 ? `data:${thumbMime};base64,${thumbB64}` : null;
   return { kind: target.kind, id: target.kind + ':' + id.slice(0, 48), thumb, isLottie: Boolean(target.obj.isLottie) };
 }
 
@@ -509,7 +510,7 @@ export class WhatsAppSession extends EventEmitter {
     if (this.mediaCache.has(id)) return this.mediaCache.get(id);
     if (this.status !== 'connected') {
       if (!source.thumb) return null;
-      const mime = source.thumb.startsWith('data:image/png;') ? 'image/png' : 'image/jpeg';
+      const mime = source.thumb.slice(5, source.thumb.indexOf(';'));
       return { buffer: Buffer.from(source.thumb.split(',')[1], 'base64'), contentType: mime };
     }
     if (this.mediaPending.has(id)) return this.mediaPending.get(id);
@@ -520,7 +521,7 @@ export class WhatsAppSession extends EventEmitter {
       const copies = Array.isArray(source.copies) ? source.copies.slice() : [source];
       const mediaKind = source.kind === 'gif' ? 'video' : 'sticker';
       const tryDownload = async (cp) => {
-        if (!cp || cp.isLottie || !cp.mediaKey || cp.length > 16 * 1024 * 1024) return null;
+        if (!cp || !cp.mediaKey || cp.length > 16 * 1024 * 1024) return null;
         const stream = await downloadContentFromMessage(cp, mediaKind, { options: { signal } });
         const buffer = await readLimited(stream, 16 * 1024 * 1024);
         if (pending !== this.mediaPending || signal.aborted || !buffer?.length) return null;
@@ -566,7 +567,7 @@ export class WhatsAppSession extends EventEmitter {
         }
       }
       if (pending !== this.mediaPending || this.aborted || !source.thumb) return null;
-      const mime = source.thumb.startsWith('data:image/png;') ? 'image/png' : 'image/jpeg';
+      const mime = source.thumb.slice(5, source.thumb.indexOf(';'));
       return { buffer: Buffer.from(source.thumb.split(',')[1], 'base64'), contentType: mime };
     })().finally(() => pending.delete(id));
     pending.set(id, job);
@@ -763,7 +764,9 @@ export class WhatsAppSession extends EventEmitter {
     if (body === null) return false;
 
     const msgId = msg.key.id || `${ts}:${msg.key.fromMe ? 1 : 0}:${body.slice(0, 24)}`;
-    if (chat.messages.has(msgId)) return false;
+    const previous = chat.messages.get(msgId);
+    const mediaSig = contentSignature(content);
+    if (previous && (!mediaSig || previous.mediaSig?.id !== mediaSig.id)) return false;
 
     const fromMe = Boolean(msg.key.fromMe);
     const senderJid = fromMe
@@ -774,7 +777,6 @@ export class WhatsAppSession extends EventEmitter {
       this.upsertContact(senderJid, { notify: msg.pushName });
     }
 
-    const mediaSig = contentSignature(content);
     if (mediaSig) {
       const obj = mediaSig.kind === 'gif' ? content.videoMessage : content.stickerMessage;
       const cp = {
@@ -789,8 +791,8 @@ export class WhatsAppSession extends EventEmitter {
         this.mediaSources.set(mediaSig.id, rec);
       } else {
         const idx = rec.copies.findIndex(c => c.msgId === msgId);
-        if (idx >= 0) rec.copies[idx] = cp;
-        else rec.copies.push(cp);
+        if (idx < 0) rec.copies.push(cp);
+        else if (cp.mediaKey && (cp.directPath || cp.url)) rec.copies[idx] = cp;
         rec.copies.sort((a, b) => {
           const pa = Boolean(a.directPath || a.url) ? 1 : 0;
           const pb = Boolean(b.directPath || b.url) ? 1 : 0;
@@ -806,6 +808,12 @@ export class WhatsAppSession extends EventEmitter {
       }
     }
 
+    if (previous) {
+      if (mediaSig.thumb) previous.mediaSig.thumb = mediaSig.thumb;
+      return false;
+    }
+    const context = (content.extendedTextMessage || content.imageMessage || content.videoMessage || content.documentMessage)?.contextInfo;
+    const forwarded = context?.isForwarded || Number(context?.forwardingScore) > 0;
     chat.messages.set(msgId, {
       id: msgId,
       ts,
@@ -814,6 +822,7 @@ export class WhatsAppSession extends EventEmitter {
       senderJid,
       pushName: msg.pushName || '',
       body,
+      authored: !forwarded && !content.buttonsResponseMessage && !content.listResponseMessage && !content.templateButtonReplyMessage,
       mediaKind: mediaKind(content),
       hasCaption: Boolean((content.imageMessage || content.videoMessage || content.documentMessage)?.caption?.trim()),
       mediaSig
@@ -917,8 +926,8 @@ export class WhatsAppSession extends EventEmitter {
       const body = sanitizeBodyForTxt(message.body);
       const line = `[${formatLocalStamp(message.ts)}] ${sender}: ${body}`;
       const kind = message.mediaKind || message.mediaSig?.kind;
-      yield summaryOnly && kind
-        ? { line, media: { kind, id: message.mediaSig?.id, hasCaption: message.hasCaption } }
+      yield summaryOnly && (kind || message.authored === false)
+        ? { line, authored: message.authored, media: kind ? { kind, id: message.mediaSig?.id, hasCaption: message.hasCaption } : null }
         : line;
     }
   }
@@ -962,8 +971,13 @@ export class WhatsAppSession extends EventEmitter {
         rec.bySender[sender] = (rec.bySender[sender] || 0) + 1;
         if (!rec.thumb && m.mediaSig.thumb) rec.thumb = m.mediaSig.thumb;
       }
-      const topGifs = [...gifMap.values()].sort((a, b) => b.count - a.count).slice(0, 4);
-      const topStickers = [...stickerMap.values()].sort((a, b) => b.count - a.count).slice(0, 4);
+      const previewCandidates = map => {
+        const sorted = [...map.values()].sort((a, b) => b.count - a.count);
+        for (const item of sorted) item.thumb ||= this.mediaSources.get(item.id)?.thumb || null;
+        return [...sorted.slice(0, 4), ...sorted.slice(4).filter(item => item.thumb).slice(0, 4)];
+      };
+      const topGifs = previewCandidates(gifMap);
+      const topStickers = previewCandidates(stickerMap);
 
       exported.push({
         jid: chat.jid,

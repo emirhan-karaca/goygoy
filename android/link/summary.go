@@ -28,7 +28,7 @@ const (
 )
 
 var (
-	urlRe       = regexp.MustCompile(`(?i)(?:https?://|www\.)\S+`)
+	urlRe       = regexp.MustCompile(`(?i)(?:https?://|www\.)\S+|[^\s@]+@[^\s@]+\.[^\s@]+`)
 	wordTokenRe = regexp.MustCompile(`[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*`)
 	trCliticRe  = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])\p{L}+\s+(?:m[ıiuü](?:y[ıiuü]m|s[ıiuü]n|y[ıiuü]z|s[ıiuü]n[ıiuü]z|lar|ler|d[ıiuü]r|yd[ıiuü]|ym[ıiuü]ş)?)(?:$|[^\p{L}\p{N}])`)
 	trStartRe   = regexp.MustCompile(`^(?:naber|ne\s+haber|nasılsın|nasılsınız|napıyorsun|napıyon|napıyosun|napıon|ne\s+yapıyorsun|ne\s+yapıyon|noldu|ne\s+oldu|nerdesin|neredesin|neredeydin|nereye|nerede|nerde|nereden|nerden|ne\s+zaman|saat\s+kaç|saat\s+kaçta|kaçta|kaça|kaç\s+kişi|kaç\s+lira|kaç\s+tl|hangisi|hangi\s+\p{L}+|neden|niye|niçin|acaba|kim\s+\p{L}+|kiminle|kime|kimi)(?:$|[^\p{L}\p{N}])`)
@@ -188,69 +188,76 @@ func isQuestionText(s string) bool {
 	return trCliticRe.MatchString(low) || trStartRe.MatchString(low) || trPhraseRe.MatchString(low)
 }
 
-func countWordsAndTrack(s string, dr *dayStats) int {
-	stripped := urlRe.ReplaceAllString(s, " ")
-	tokens := wordTokenRe.FindAllString(stripped, -1)
-	var seq []string
-	for _, tok := range tokens {
-		if utf16Len(tok) > 64 || hasDigit(tok) {
+func countWordsAndTrack(s string, dr *dayStats, authored bool) int {
+	count := 0
+	for _, part := range urlRe.Split(s, -1) {
+		tokens := wordTokenRe.FindAllString(part, -1)
+		count += len(tokens)
+		if !authored {
 			continue
 		}
-		w := trLower(tok)
-		if dr.words == nil {
-			dr.words = map[string]int{}
-		}
-		dr.words[w]++
-		if l := utf16Len(w); l >= 2 && l <= ngramMaxWord {
-			seq = append(seq, w)
-		}
-	}
-	for i := 0; i < len(seq); i++ {
-		if i+1 < len(seq) {
-			phrase := seq[i] + " " + seq[i+1]
-			if utf16Len(phrase) <= ngramMaxLen {
-				if dr.bg == nil {
-					dr.bg = map[string]int{}
-				}
-				dr.bg[phrase]++
+		previous, pair := "", ""
+		for _, tok := range tokens {
+			if utf16Len(tok) > 64 || hasDigit(tok) {
+				previous, pair = "", ""
+				continue
 			}
-		}
-		if i+2 < len(seq) {
-			phrase := seq[i] + " " + seq[i+1] + " " + seq[i+2]
-			if utf16Len(phrase) <= ngramMaxLen {
+			w := trLower(tok)
+			if dr.words == nil {
+				dr.words = map[string]int{}
+			}
+			dr.words[w]++
+			if l := utf16Len(w); l < 2 || l > ngramMaxWord {
+				previous, pair = "", ""
+				continue
+			}
+			if pair != "" && utf16Len(pair)+1+utf16Len(w) <= ngramMaxLen {
 				if dr.tg == nil {
 					dr.tg = map[string]int{}
 				}
-				dr.tg[phrase]++
+				dr.tg[pair+" "+w]++
 			}
+			pair = ""
+			if previous != "" {
+				pair = previous + " " + w
+				if utf16Len(pair) <= ngramMaxLen {
+					if dr.bg == nil {
+						dr.bg = map[string]int{}
+					}
+					dr.bg[pair]++
+				}
+			}
+			previous = w
 		}
 	}
-	return len(tokens)
+	return count
 }
 
 type dayStats struct {
-	c        int
-	m        int
-	h        map[string]int
-	f        map[string]int
-	w        int
-	ch       int
-	tc       int
-	me       int
-	mk       map[string]int
-	q        int
-	st       int
-	rb       map[string]int
-	carry    *carryStats
-	words    map[string]int
-	mediaIds map[string]int
-	dt       int
-	bc       int
-	cm       int
-	en       int
-	em       int
-	bg       map[string]int
-	tg       map[string]int
+	c         int
+	m         int
+	h         map[string]int
+	f         map[string]int
+	w         int
+	ch        int
+	tc        int
+	me        int
+	mk        map[string]int
+	q         int
+	st        int
+	rb        map[string]int
+	carry     *carryStats
+	words     map[string]int
+	mediaIds  map[string]int
+	dt        int
+	bc        int
+	cm        int
+	en        int
+	em        int
+	nextEdge  []int
+	crossRuns [][2]int
+	bg        map[string]int
+	tg        map[string]int
 }
 
 type carryStats struct {
@@ -343,6 +350,12 @@ func encodeDayStats(d *dayStats) obj {
 	if d.em > 0 {
 		o["em"] = d.em
 	}
+	if d.nextEdge != nil {
+		o["nextEdge"] = d.nextEdge
+	}
+	if d.crossRuns != nil {
+		o["crossRuns"] = d.crossRuns
+	}
 	if len(d.bg) > 0 {
 		o["bg"] = encodeStringIntMap(d.bg)
 	}
@@ -415,13 +428,28 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 	var prevDr *dayStats
 	burstLen := 0
 	var burstDr *dayStats
+	// Preserve each day's contribution for date ranges selected in the WebView.
+	type burstPart struct {
+		dr *dayStats
+		n  int
+	}
+	var burstParts []burstPart
+	burstID := 0
 	closeBurst := func() {
 		if burstLen >= burstMinMsgs && burstDr != nil {
-			burstDr.bc++
-			burstDr.cm += burstLen
+			if burstParts != nil {
+				for _, part := range burstParts {
+					part.dr.crossRuns = append(part.dr.crossRuns, [2]int{burstID, part.n})
+				}
+				burstID++
+			} else {
+				burstDr.bc++
+				burstDr.cm += burstLen
+			}
 		}
 		burstLen = 0
 		burstDr = nil
+		burstParts = nil
 	}
 
 	for _, r := range selected {
@@ -468,7 +496,8 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		part.people[sender] = struct{}{}
 
 		prevWho, prevRec, prevHasGap, prevGap := prevSender, prevDr, hasGap, gap
-		continuesPrevDay := !isStarter && (prevTsMin/1440) < dayNum
+		crossesDay := hasGap && prevTsMin/1440 < dayNum
+		continuesPrevDay := !isStarter && crossesDay
 		hasPrev = true
 		prevTsMin = tsMin
 		prevSender = sender
@@ -502,7 +531,11 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 			a.daily[dayNum] = dr
 		}
 		// Conversation rhythm signals: double texts, rapid cascades and who ends a long silence.
-		if prevHasGap && prevRec != nil {
+		if crossesDay {
+			if (prevWho == sender && prevGap <= doubleTextGapMin) || prevGap >= starterGapMin {
+				prevRec.nextEdge = []int{dayNum, prevGap}
+			}
+		} else if prevHasGap && prevRec != nil {
 			if prevWho == sender && prevGap <= doubleTextGapMin {
 				prevRec.dt++
 			}
@@ -514,6 +547,15 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 			}
 		}
 		if prevHasGap && prevWho == sender && prevGap <= burstGapMin {
+			if crossesDay {
+				if burstParts == nil {
+					burstParts = []burstPart{{burstDr, burstLen}}
+				}
+				burstParts = append(burstParts, burstPart{dr: dr})
+			}
+			if burstParts != nil {
+				burstParts[len(burstParts)-1].n++
+			}
 			burstLen++
 			burstDr = dr
 		} else {
@@ -556,7 +598,7 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		if r.kind == "" || trimmed != "" {
 			dr.tc++
 			dr.ch += utf16Len(trimmed)
-			dr.w += countWordsAndTrack(trimmed, dr)
+			dr.w += countWordsAndTrack(trimmed, dr, !r.forwarded)
 			if isQuestionText(trimmed) {
 				dr.q++
 			}

@@ -311,7 +311,7 @@ function rememberAvatar(jid,url){const chat=records.find(c=>c.jid===jid);if(chat
 // ---- Archive search (offline files + live WhatsApp bridge archive) ----
 const ARCHIVE_PAGE=40;
 const archiveCollator=new Intl.Collator('tr');
-let archiveSource='files',archiveIndex=null,archiveBuilding=false,archiveGen=0;
+let archiveSource='files',archiveIndex=null,archiveFileSenders=[],archiveBuilding=false,archiveGen=0;
 let archiveTimer=null,archiveHits=[],archiveTotal=0,archiveHasMore=false,archiveBusy=false,archiveSeq=0,archiveActiveQuery='';
 function archiveHasFiles(){return records.some(r=>r.source==='file'&&r.entry);}
 function archiveLiveReady(){try{return Boolean(window.GoygoyBridge?.liveSearchReady?.());}catch{return false;}}
@@ -379,17 +379,21 @@ function syncArchiveScope(hasFiles,live){
 function updateArchiveClear(){
  $('archive-clear').hidden=!($('archive-from').value||$('archive-to').value||$('archive-sender').value);
 }
-function openArchive(){
- const hasFiles=archiveHasFiles(),live=archiveLiveReady();
- archiveSource=live&&!hasFiles?'live':'files';
+function resetArchive(){
  archiveGen++;archiveSeq++;
- archiveBuilding=false;archiveIndex=null;
+ archiveBuilding=false;archiveIndex=null;archiveFileSenders=[];
  archiveHits=[];archiveTotal=0;archiveHasMore=false;archiveBusy=false;archiveActiveQuery='';
  clearTimeout(archiveTimer);archiveTimer=null;
  $('archive-query').value='';$('archive-from').value='';$('archive-to').value='';
  $('archive-sender').replaceChildren(new Option('Herkes',''));
+ $('archive-results').replaceChildren();
  $('archive-more').hidden=true;
  updateArchiveClear();
+}
+function openArchive(){
+ const hasFiles=archiveHasFiles(),live=archiveLiveReady();
+ archiveSource=live&&!hasFiles?'live':'files';
+ resetArchive();
  syncArchiveScope(hasFiles,live);
  openDialog('archive');
  setArchiveState('idle');setArchiveCount('Aramaya hazır');
@@ -413,7 +417,7 @@ async function prepareFileIndex(gen){
   setArchiveState('loading');
   for(let k=0;k<files.length;k++){
    if(gen!==archiveGen)return;
-   setArchiveCount('Sohbetler hazırlanıyor… '+(k+1)+' / '+fmt(files.length));
+   if(archiveSource==='files')setArchiveCount('Sohbetler hazırlanıyor… '+(k+1)+' / '+fmt(files.length));
    const rec=files[k];
    let rows=[];
    try{const data=await rowsEntryAsync(rec.entry,order);rows=data.rows||[];}catch{rows=[];}
@@ -423,19 +427,16 @@ async function prepareFileIndex(gen){
   }
   if(gen!==archiveGen)return;
   archiveIndex=built;
-  const senders=[...senderSet].sort((a,b)=>archiveCollator.compare(a,b));
-  const sel=$('archive-sender'),cur=sel.value;
-  sel.replaceChildren(new Option('Herkes',''),...senders.map(s=>new Option(s,s)));
-  sel.value=cur&&senders.includes(cur)?cur:'';
-  updateArchiveClear();
-  if(!$('archive').open||archiveGen!==gen)return;
+  archiveFileSenders=[...senderSet].sort((a,b)=>archiveCollator.compare(a,b));
+  if(!$('archive').open||archiveGen!==gen||archiveSource!=='files')return;
+  updateArchiveSenders(archiveFileSenders);
   setArchiveState('idle');setArchiveCount('Aramaya hazır');
-  if(archiveSource==='files')runArchiveSearch(false);
+  runArchiveSearch(false);
  }finally{
   if(gen===archiveGen)archiveBuilding=false;
  }
 }
-function updateLiveSenders(senders){
+function updateArchiveSenders(senders){
  const sel=$('archive-sender'),cur=sel.value;
  const list=[...(senders||[])];
  if(cur&&!list.includes(cur))list.push(cur);
@@ -479,7 +480,7 @@ async function runArchiveSearch(append=false){
    archiveHits=append?archiveHits.concat(hits):hits;
    archiveTotal=res.total||archiveHits.length;
    archiveHasMore=Boolean(res.hasMore);
-   updateLiveSenders(res.senders||[]);
+   updateArchiveSenders(res.senders||[]);
   }else{
    const fromDay=from?Goygoy.toDayNum(from):null,toDay=to?Goygoy.toDayNum(to):null;
    const matches=[];
@@ -537,7 +538,8 @@ function setArchiveSource(source){
  renderArchiveResults();
  if(source==='files'&&archiveHasFiles()){
   setArchiveState('idle');setArchiveCount('Aramaya hazır');
-  if(archiveIndex)runArchiveSearch(false);else prepareFileIndex(archiveGen);
+  if(archiveIndex){updateArchiveSenders(archiveFileSenders);runArchiveSearch(false);}
+  else prepareFileIndex(archiveGen);
  }else if($('archive-query').value.trim())runArchiveSearch(false);
  else{setArchiveState('idle');setArchiveCount('Aramaya hazır');}
 }
@@ -561,11 +563,15 @@ $('report-search').onclick=openArchive;
 $('wa-archive-btn').onclick=openArchive;
 $('archive').onclose=()=>{
  if($('archive').open)return;
- archiveGen++;archiveSeq++;
- archiveBuilding=false;archiveIndex=null;
- archiveHits=[];archiveTotal=0;archiveHasMore=false;archiveBusy=false;archiveActiveQuery='';
- clearTimeout(archiveTimer);archiveTimer=null;
- $('archive-results').replaceChildren();
- $('archive-query').value='';
+ resetArchive();
 };
-window.GoygoyBridge={rememberAvatar,ingestChats:ingestBridgeChats,setImportTab,openImports:mode=>{openDialog('imports');if(mode)setImportTab(mode);},thisYearRange,format:fmt,summarizeChatByRef};
+function archiveDisconnected(){
+ const files=archiveHasFiles();
+ $('setup-search').hidden=!files;
+ if(!$('archive').open)return;
+ if(archiveSource==='live'){
+   resetArchive();
+   if(files)setArchiveSource('files');else $('archive').close();
+ }else syncArchiveScope(files,false);
+}
+window.GoygoyBridge={rememberAvatar,ingestChats:ingestBridgeChats,setImportTab,openImports:mode=>{openDialog('imports');if(mode)setImportTab(mode);},thisYearRange,format:fmt,summarizeChatByRef,archiveDisconnected};

@@ -433,6 +433,7 @@ public final class MainActivity extends ComponentActivity {
                 byte[] result = NativeLink.call(raw.getBytes(StandardCharsets.UTF_8));
                 if (stopServiceAfter) LinkService.stop(MainActivity.this);
                 if (result == null) throw new IllegalStateException();
+                if (pool == reactions) result = StickerPreview.renderIfNeeded(result);
                 offer(id, new ByteArrayInputStream(result), "");
             } catch (LinkageError | RuntimeException e) {
                 if (stopServiceAfter) LinkService.stop(MainActivity.this);

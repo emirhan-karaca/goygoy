@@ -28,7 +28,7 @@
   <a href="CHANGELOG.md">Değişiklik günlüğü</a>
 </p>
 
-> **Yeni — v1.3.0:** Ödül dolabın kartları (Çift Mesaj CEO’su’ndan Sohbet Katili’ne; gruplarda MVP ve Hayalet), kelime bulutu + ifade + imza kelimeleri ve Türkçe katlamalı arşiv arama. Ayrıntılar [sürüm notlarında](https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.0).
+> **Yeni — v1.3.1:** Favori çıkartma önizlemesi Android’de güvenilir biçimde yükleniyor; imza kelimeleri yalnızca seçtiğin kişinin kendi yazdığı sözcüklerden seçiliyor. Ayrıntılar [sürüm notlarında](https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.1).
 
 ![Goygoy ana ekranı ve örnek yıl özeti](docs/goygoy.png)
 

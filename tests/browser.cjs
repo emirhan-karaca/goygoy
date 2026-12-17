@@ -161,6 +161,57 @@ test('bridge filters, VCF aliases, selections across filters and import of 72 di
   assert.match(await p.textContent('#filelist'), /İpek/);
 });
 
+test('linked sticker card decodes a real WebP backup beyond four unavailable items, including after masking', async t => {
+  const { createBridgeServer } = await import('../bridge/server.mjs');
+  const server = createBridgeServer({ port: 0 });
+  const { session } = server;
+  session.status = 'connected';
+  session.meName = 'Deniz';
+  session.syncState = 'complete';
+  session.syncDone = true;
+  const jid = '90000001@s.whatsapp.net';
+  const year = new Date().getFullYear();
+  const { url } = await server.listen();
+  t.after(() => server.close());
+  const p = await open(t, url);
+  const webp = Buffer.from(await p.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 80;
+    canvas.height = 60;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#caff44';
+    ctx.fillRect(0, 0, 80, 60);
+    return canvas.toDataURL('image/webp').split(',')[1];
+  }), 'base64');
+  for (let i = 0; i < 5; i++) {
+    const thumb = i === 4 ? webp : (i === 0 ? Buffer.from('RIFFoopsWEBP') : null);
+    for (let count = 0; count < 5 - i; count++) {
+      session.ingestBaileysMessage({
+        key: { remoteJid: jid, fromMe: true, id: 'sticker-' + i + '-' + count },
+        messageTimestamp: new Date(year, 0, 1, 12).getTime() / 1000 + i,
+        message: { stickerMessage: { fileSha256: Buffer.alloc(32, i + 1), pngThumbnail: thumb } }
+      });
+    }
+  }
+  await p.reload(); // The session fixture was populated after creating the WebP.
+  await p.click('#wa-hero-btn');
+  await p.waitForSelector('.wa-chat-row');
+  await p.click('#wa-select-all');
+  await p.click('#wa-import-btn');
+  await p.waitForSelector('#filelist small');
+  await p.click('#analyze');
+  await p.click('#timeline button[title="Medya ve GIF’ler"]');
+  const decoded = () => p.waitForFunction(() => document.querySelector('#live .reaction-thumb')?.naturalWidth === 80);
+  await decoded();
+  assert.equal(await p.textContent('#live .media-card .title'), 'Öne çıkan çıkartma');
+  assert.match(await p.textContent('#live .media-card .sub'), /^1 kez/);
+  assert.equal(await p.locator('#live .reaction-label').isVisible(), false);
+  await p.click('#mask');
+  assert.equal(await p.locator('#live .reaction-stage img').count(), 0);
+  await p.click('#mask');
+  await decoded();
+});
+
 test('offline archive search: Turkish folding, whole words, phrases, prefixes, filters and pagination', async t => {
   const p = await open(t);
   await p.click('#start');
@@ -300,6 +351,51 @@ test('live bridge archive search works from the connected picker with filters', 
   await waitHits(1, 'yarın kahve');
   assert.equal(await p.locator('#archive-results .hit-chat').innerText(), 'Goygoy Ekibi');
   await p.keyboard.press('Escape');
+});
+
+test('switching archives restores file senders and disconnect removes live results', async t => {
+  const { createBridgeServer } = await import('../bridge/server.mjs');
+  const server = createBridgeServer({ port: 0 });
+  const { session } = server;
+  session.status = 'connected';
+  session.meName = 'Deniz';
+  session.syncState = 'complete';
+  session.syncDone = true;
+  session.ingestBaileysMessage({
+    key: { remoteJid: '905551112233@s.whatsapp.net', id: 'connected', fromMe: true },
+    messageTimestamp: Math.floor(new Date(2026, 4, 2, 10).getTime() / 1000),
+    message: { conversation: 'kahve canlı' }
+  });
+  const { url } = await server.listen();
+  t.after(() => server.close());
+  const p = await open(t, url);
+  await p.click('#wa-hero-btn');
+  await p.waitForSelector('.wa-chat-row');
+  await p.click('#tab-files');
+  await p.setInputFiles('#files', {
+    name: 'Ece.txt', mimeType: 'text/plain', buffer: Buffer.from('[01.05.2026, 10:00:00] Ece: kahve dosya')
+  });
+  await p.waitForFunction(() => document.querySelector('#filelist').children.length === 1);
+  await p.click('#setup-search');
+  await p.fill('#archive-query', 'kahve');
+  const hit = text => p.waitForFunction(value =>
+    document.querySelector('#archive-results .hit-text')?.innerText.includes(value), text);
+  await hit('dosya');
+  await p.click('#archive-scope-live');
+  await hit('canlı');
+  await p.click('#archive-scope-files');
+  await hit('dosya');
+  const names = () => p.locator('#archive-sender option').allTextContents();
+  assert.deepEqual(await names(), ['Herkes', 'Ece']);
+  await p.click('#archive-scope-live');
+  await hit('canlı');
+  session.status = 'idle';
+  session.emit('update', session.getSnapshot());
+  await p.waitForSelector('#archive-scope', { state: 'hidden' });
+  await p.waitForFunction(() => document.querySelectorAll('#archive-sender option').length === 2);
+  assert.deepEqual(await names(), ['Herkes', 'Ece']);
+  assert.equal(await p.inputValue('#archive-query'), '');
+  assert.doesNotMatch(await p.textContent('#archive-results'), /canlı|Deniz/);
 });
 
 test('new word and award cards render, export PNG and never leak masked content', async t => {

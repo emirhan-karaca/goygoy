@@ -171,7 +171,7 @@ function demoDuo(label){
   totalStarters,myStarters,myStarterPct:myStartPct,otherStarters:totalStarters-myStarters,
   topStarter:{name:myStartPct>=50?'Sen':row.label,count:Math.max(myStarters,totalStarters-myStarters),pct:Math.max(myStartPct,100-myStartPct)},
   myReplyMin:myReply,myReplyCount:Math.round(mine*0.45),
-  otherReplyMin:other,otherReplyCount:Math.round(other*0.42),
+  otherReplyMin:otherReply,otherReplyCount:Math.round(other*0.42),
   allReplyMin:Math.round((myReply+otherReply)/2),allReplyCount:Math.round(total*0.43),
   longestSession:{minutes:[142,88,116,64][seed],msgs:[318,205,244,128][seed],day:Date.UTC(2026,7,17)/86400000},
   members,
@@ -365,7 +365,7 @@ function mediaCard(make,st,masked){
  const illustration='<div class="reaction-art" aria-hidden="true"><span>'+icon('bubble','')+'</span>'+icon('star','flash')+'<i></i></div>';
  const demoArt='<div class="reaction-demo" aria-hidden="true"><div>'+icon('bubble','')+icon('star','')+icon('star','')+'</div></div>';
  const thumbnail=!masked&&hero?.thumb?.startsWith('data:image/')?'<img class="reaction-thumb" alt="En sık paylaşılan medya" width="300" height="220" src="'+esc(hero.thumb)+'">':'';
- const fallback=masked&&hero?'Medya gizlendi':hero?'Önizleme yok':types[0]?.[0]==='Diğer'?'Medya':types[0]?.[0];
+ const fallback=masked&&hero?'Medya gizlendi':hero?'Yükleniyor…':types[0]?.[0]==='Diğer'?'Medya':types[0]?.[0];
  make('Medya ve GIF’ler','media-card',
    '<div class="title">'+title+'</div><div class="sub">'+note+'</div>',
    motif+'<div class="reaction-wrap"><div class="reaction-stage">'+illustration+'<small class="reaction-label">'+fallback+'</small>'+
@@ -427,7 +427,7 @@ function memberAwards(d){
  if(isGroup&&total>=8&&members[0].total>=3)hits.mvp={m:members[0],v:members[0].total};
  const dbl=choose(m=>(m.doubleTexts||0)>=3?m.doubleTexts:0);if(dbl)hits['double-ceo']=dbl;
  const chaos=choose(m=>((m.bursts||0)>=1&&(m.chaosMsgs||0)>=4)?m.chaosMsgs:0);if(chaos)hits.chaos=chaos;
- const emoji=choose(m=>(m.emojiTotal||0)>=5?m.emojiTotal:0);if(emoji)hits.emoji=emoji;
+ const emoji=choose(m=>(m.emojiTotal||0)>=5?m.emojiTotal/m.total:0);if(emoji)hits.emoji=emoji;
  const meme=choose(m=>(m.memes||0)>=1?m.memes:0);if(meme)hits.meme=meme;
  const night=choose(m=>(m.total>=5&&(m.nightMsgs||0)>=3)?m.nightMsgs/m.total:0);if(night&&pct(night.m.nightMsgs,night.m.total)>=20)hits.night=night;
  const killer=choose(m=>(m.ends||0)>=2?m.ends:0);if(killer)hits.killer=killer;
@@ -508,7 +508,7 @@ function cloudCard(make,st,masked,personal){
 }
 function selfSignatureCard(make,a,masked,me){
  const sig=a.signature||[];
- if(sig.length<2)return;
+ if(!sig.length)return;
  const caption=me?'İmza kelimelerin':'İmza kelimeler';
  const top=sig[0],rest=sig.slice(1);
  const topWord=masked?'••••':top.word;
@@ -524,16 +524,24 @@ function selfSignatureCard(make,a,masked,me){
     list:rest.map(s=>[masked?'••••':s.word,fmt(s.count)+'×'])});
 }
 function duoSignatureCard(make,d,masked){
- const members=(d.members||[]).filter(m=>(m.signature||[]).length).slice(0,3);
- if(members.length<2)return;
- const caption='İmza kelimeleriniz';
+ const eligible=(d.members||[]).filter(m=>m.signature?.length);
+ const mine=eligible.findIndex(m=>d.personal&&m.name===d.who);
+ if(mine>0)eligible.unshift(eligible.splice(mine,1)[0]);
+ const pages=Math.ceil(eligible.length/3);
+ for(let page=0;page<pages;page++){
+   const members=eligible.slice(page*3,page*3+3);
+   const caption='İmza kelimeleriniz'+(pages>1?' · '+(page+1)+'/'+pages:'');
+   signaturePage(make,d,masked,members,caption);
+ }
+}
+function signaturePage(make,d,masked,members,caption){
  const line='Her kişinin kendine özgü kelimeleri.';
  const rows=members.map(m=>{
    const who=memberLabel(m.name,d,masked,d.members);
    const words=(m.signature||[]).slice(0,3);
    return '<div class="sig-person"><div class="sig-who"><b dir="auto">'+esc(who)+'</b><small>'+fmt(m.total)+' mesaj</small></div><div class="sig-chips">'+words.map(w=>'<span><bdi>'+esc(masked?'••••':w.word)+'</bdi><small>'+fmt(w.count)+'×</small></span>').join('')+'</div></div>';
  }).join('');
- make('İmza kelimeleriniz','signature signature-duo',
+ make(caption,'signature signature-duo',
    '<div class="lead">'+caption+'</div><div class="sub">'+line+'</div>',
    motif+sparkle+'<div class="sig-people">'+rows+'</div>',
    {eyebrow:caption,sub:line,
@@ -1394,14 +1402,7 @@ function mountReactionMedia(stage,blob,title,generation){
      media.onload=reveal;
    }
    media.className='reaction-full loading';
-   media.onerror=()=>{
-     media.remove();
-     if(generation===reactionVersion&&!stage.querySelector('.reaction-thumb')){
-       const label=stage.querySelector('.reaction-label');
-       if(label){label.textContent='Önizleme yok';label.hidden=false;}
-     }
-     done(false);
-   };
+   media.onerror=()=>done(false);
    if(reactionUrl){URL.revokeObjectURL(reactionUrl);reactionUrl=null;}
    reactionUrl=URL.createObjectURL(blob);
    media.src=reactionUrl;
@@ -1437,59 +1438,50 @@ async function showReaction(i=0){
    png.eyebrow=title;png.hero=note;
    return title;
  };
- const setPoster=(item,title)=>{
-   for(const node of stage.querySelectorAll('img.reaction-thumb'))node.remove();
-   if(!item?.thumb?.startsWith('data:image/'))return false;
+ const active=()=>stage.isConnected&&generation===reactionVersion;
+ const posterFor=async item=>{
+   if(!item.thumb?.startsWith('data:image/'))return null;
    const poster=new Image(300,220);
-   poster.className='reaction-thumb';poster.alt=title+' önizlemesi';
-   poster.onerror=()=>{
-     poster.remove();
-     if(generation===reactionVersion&&!stage.querySelector('.reaction-full:not(.loading)')){
-       label.textContent='Önizleme yok';label.hidden=false;
-     }
-   };
-   poster.src=item.thumb;stage.append(poster);
-   return true;
+   poster.className='reaction-thumb';
+   poster.alt=item.kind==='gif'?'GIF önizlemesi':'Çıkartma önizlemesi';
+   poster.src=item.thumb;
+   try{await poster.decode();}catch{return null;}
+   return poster.naturalWidth&&active()?poster:null;
  };
  for(const btn of panel.querySelectorAll('[data-reaction]'))btn.setAttribute('aria-pressed',Number(btn.dataset.reaction)===i);
  for(const node of stage.querySelectorAll('img,video,canvas'))node.remove();
- let title=setHeader(primary,0);
- let hasPoster=setPoster(primary,title);
- label.hidden=hasPoster;
+ const title=setHeader(primary,0);
+ label.hidden=false;
  label.textContent='Yükleniyor…';
- try{
-   for(let k=0;k<candidates.length;k++){
-     if(!stage.isConnected||generation!==reactionVersion)return;
-     const item=candidates[k];
-     if(k>0&&hasPoster&&stage.querySelector('.reaction-thumb'))break;
-     const candTitle=k===0?title:(item.kind==='gif'?'Öne çıkan GIF':'Öne çıkan çıkartma');
-     const blob=await loadReactionBlob(item).catch(()=>null);
-     if(!stage.isConnected||generation!==reactionVersion)return;
-     if(blob){
-       const shown=await mountReactionMedia(stage,blob,candTitle,generation);
-       if(!stage.isConnected||generation!==reactionVersion)return;
-       if(shown){
-         if(k>0)setHeader(item,k);
-         return;
-       }
-     }
-     if(k>0&&item.thumb?.startsWith('data:image/')){
-       hasPoster=setPoster(item,candTitle);
-       if(hasPoster){
-         const poster=stage.querySelector('.reaction-thumb');
-         try{await poster.decode();}catch{poster.remove();hasPoster=false;continue;}
-         if(!stage.isConnected||generation!==reactionVersion)return;
-         setHeader(item,k);label.hidden=true;return;
-       }
-     }
-   }
- }catch{/* The embedded poster or illustration remains visible. */}
- finally{
-   if(generation===reactionVersion){
-     const hasVisual=Boolean(stage.querySelector('.reaction-thumb, .reaction-full:not(.loading)'));
-     if(!hasVisual){label.textContent='Önizleme yok';label.hidden=false;}
+ const load=item=>loadReactionBlob(item).catch(()=>null);
+ // Start fetching the winner immediately. A real decoded thumbnail can be
+ // shown while the phone retries an expired URL, even for a lower-ranked item.
+ const winner=load(primary);
+ let poster=null;
+ for(const [rank,item] of candidates.entries()){
+   poster=await posterFor(item);
+   if(!active())return;
+   if(poster){
+     stage.append(poster);
+     label.hidden=true;
+     setHeader(item,rank);
+     break;
    }
  }
+ const attempt=async (item,blob,rank)=>{
+   if(!blob||!active())return false;
+   if(!await mountReactionMedia(stage,blob,title,generation)||!active())return false;
+   poster?.remove();
+   setHeader(item,rank);
+   return true;
+ };
+ if(await attempt(primary,await winner,0)||!active()||poster)return;
+ for(let k=1;k<candidates.length;k++){
+   const item=candidates[k];
+   if(await attempt(item,await load(item),k)||!active())return;
+ }
+ label.textContent=primary.asset?'Medya dosyası açılamadı':'WhatsApp medyayı sağlayamadı';
+ label.hidden=false;
 }
 function prewarmStoryReactions(a){
  if(!a||a.demo||!window.GoygoyBridge?.resolveReaction)return;

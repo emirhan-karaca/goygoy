@@ -341,6 +341,9 @@ func TestGoSummaryMatchesJsEngine(t *testing.T) {
 	addTxt("m10", t0.Add(84*time.Minute), false, "yarın görüşürüz")
 	addTxt("m11", t0.Add(85*time.Minute), false, "yarın görüşürüz")
 	addTxt("m12", t0.Add(26*time.Hour), true, "İyi geceler kahve içelim mi")
+	for i := 0; i < 4; i++ {
+		addTxt(fmt.Sprintf("night%d", i), t0.Add(48*time.Hour+time.Duration(3+i)*time.Minute), true, "gece")
+	}
 
 	goOut := s.export(command{Action: "import", From: "2026-01-01", To: "2026-12-31", ChatIds: []string{ece.String()}, SummaryOnly: true})
 	linesOut := s.export(command{Action: "import", From: "2026-01-01", To: "2026-12-31", ChatIds: []string{ece.String()}, SummaryOnly: false})
@@ -362,6 +365,11 @@ assert.deepEqual(sGo, sJs);
 const dGo = G.summarizeChat(cGo, { from: '2026-01-01', to: '2026-12-31' }, 'Mustafa');
 const dJs = G.summarizeChat(cJs, { from: '2026-01-01', to: '2026-12-31' }, 'Mustafa');
 assert.deepEqual(dGo, dJs);
+for (const date of ['2026-03-12','2026-03-13']){
+  const range={from:date,to:date};
+  assert.deepEqual(G.summarize([cGo],range,'Mustafa'),G.summarize([cJs],range,'Mustafa'));
+  assert.deepEqual(G.summarizeChat(cGo,range,'Mustafa'),G.summarizeChat(cJs,range,'Mustafa'));
+}
 console.log('PARITY_OK');
 `
 	cmd := exec.Command(nodeBin, "-e", js)

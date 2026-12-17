@@ -221,7 +221,6 @@ func (s *session) search(q command) obj {
 	zone := s.zone
 	me := s.me
 	rows := make([]searchRow, 0)
-	seq := 0
 	for key, c := range s.chats {
 		if len(c.messages) == 0 {
 			continue
@@ -252,10 +251,9 @@ func (s *session) search(q command) obj {
 			}
 			at := time.Unix(r.ts, 0).In(zone)
 			rows = append(rows, searchRow{
-				ts: r.ts, seq: seq, chat: chatLabel, sender: sender,
+				ts: r.ts, seq: r.sequence, chat: chatLabel, sender: sender,
 				date: at.Format("2006-01-02"), clock: at.Format("15:04"), text: r.body,
 			})
-			seq++
 		}
 	}
 	s.Unlock()

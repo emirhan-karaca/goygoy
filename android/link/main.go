@@ -57,6 +57,7 @@ type session struct {
 	lids                                          map[string]string
 	names, saved                                  map[string]string
 	sources                                       map[string]source
+	recentStickers                                map[string]mediaCopy
 	mediaCache                                    []cachedMedia
 	olderCancel                                   context.CancelFunc
 	olderAt, olderTotal                           int

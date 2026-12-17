@@ -9,8 +9,9 @@ function createGoygoy() {
   const stamp = /^\s*\[?(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})(?:,|\s)+(?:(ÖÖ|ÖS|[AP]\.?M\.?)\s*)?(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*(ÖÖ|ÖS|[AP]\.?M\.?)?\s*\]?\s*(?:[-–—]\s*)?(.*)$/i;
   const replaceMark = /[\u0000\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\uFEFF]/g;
   const mediaRe = /^(?:<)?(?:medya dahil edilmedi|media omitted|medya|görüntü dahil edilmedi|fotoğraf|video dahil edilmedi|video|ses dahil edilmedi|sesli mesaj|çıkartma dahil edilmedi|çıkartma|belge dahil edilmedi|gif dahil edilmedi|gif|image omitted|video omitted|audio omitted|sticker omitted|document omitted|gif omitted|contact card omitted|kartvizit dahil edilmedi|konum dahil edilmedi)(?:>)?$/i;
-  const attachRe = /\.(?:jpg|jpeg|png|webp|gif|mp4|mov|opus|ogg|m4a|mp3|wav|pdf|docx?|xlsx?|vcf)\s*\((?:dosya ekli|file attached)\)$/i;
-  const urlRe = /(?:https?:\/\/|www\.)\S+/gi;
+  const urlRe = /(?:https?:\/\/|www\.)\S+|(?<!\S)[^\s@]+@[^\s@]+\.[^\s@]+/gi;
+  const exportNote = /^(?:<)?(?:bu mesaj silindi|bu mesajı sildiniz|bu mesajı sildin|this message was deleted|you deleted this message|this message was edited|bu mesaj düzenlendi)(?:>)?[.!]?$/iu;
+  const editSuffix = /\s*<\s*(?:bu mesaj düzenlendi|this message was edited|edited)\s*>\s*$/iu;
   // Turkish yes/no question clitics preceded by a word (e.g. "geliyor musun", "olur mu", "var mı", "tamam mı")
   const trCliticQ = /\p{L}+\s+(?:m[ıiuü](?:y[ıiuü]m|s[ıiuü]n|y[ıiuü]z|s[ıiuü]n[ıiuü]z|lar|ler|d[ıiuü]r|yd[ıiuü]|ym[ıiuü]ş)?)(?![\p{L}\p{N}])/iu;
   // Clear Turkish interrogative starters / phrases (avoids non-question exclamations like "ne güzel")
@@ -41,7 +42,8 @@ function createGoygoy() {
   function classifyMedia(s) {
     const t=s.trim();
     if(!t) return null;
-    if(!mediaRe.test(t) && !attachRe.test(t) && !attachment(t)) return null;
+    if(!mediaRe.test(t) && !attachment(t)) return null;
+    if(/\.(?:webp|was)\b/i.test(t)) return 'sticker';
     if(/gif|\.gif\b/i.test(t)) return 'gif';
     if(/çıkartma|sticker|\.webp\b/i.test(t)) return 'sticker';
     if(/ses|audio|\.(?:opus|ogg|m4a|mp3|wav)\b/i.test(t)) return 'audio';
@@ -57,29 +59,26 @@ function createGoygoy() {
     if(clean.length>220) return false;
     return trCliticQ.test(clean) || trStartQ.test(clean) || trPhraseQ.test(clean);
   }
-  function countWords(s,day){
-    const words=s.replace(urlRe,' ').match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu)||[];
-    let seq=null;
-    for(const token of words){
-      // Do not surface numbers, identifiers or very long tokens on a shareable card.
-      if(token.length>64 || /\p{N}/u.test(token))continue;
-      const word=token.normalize('NFC').replace(/’/g,"'").toLocaleLowerCase('tr');
-      inc(day.words??=new Map(),word);
-      if(word.length>=2&&word.length<=NGRAM_MAX_WORD)(seq??=[]).push(word);
-    }
-    if(seq){
-      for(let i=0;i<seq.length;i++){
-        if(i+1<seq.length){
-          const phrase=seq[i]+' '+seq[i+1];
-          if(phrase.length<=NGRAM_MAX_LEN)inc(day.bg??=new Map(),phrase);
-        }
-        if(i+2<seq.length){
-          const phrase=seq[i]+' '+seq[i+1]+' '+seq[i+2];
-          if(phrase.length<=NGRAM_MAX_LEN)inc(day.tg??=new Map(),phrase);
-        }
+  function countWords(s,day,authored=true){
+    let count=0;
+    for(const part of s.split(urlRe)){
+      let previous='',pair='';
+      const tokens=part.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu)||[];
+      count+=tokens.length;
+      if(!authored)continue;
+      for(const token of tokens){
+        // Dropped tokens also terminate a phrase: "kahve 2 lira" is not "kahve lira".
+        if(token.length>64 || /\p{N}/u.test(token)){previous=pair='';continue;}
+        const word=token.normalize('NFC').replace(/’/g,"'").toLocaleLowerCase('tr');
+        inc(day.words??=new Map(),word);
+        if(word.length<2||word.length>NGRAM_MAX_WORD){previous=pair='';continue;}
+        if(pair&&pair.length+1+word.length<=NGRAM_MAX_LEN)inc(day.tg??=new Map(),pair+' '+word);
+        pair=previous?previous+' '+word:'';
+        if(pair&&pair.length<=NGRAM_MAX_LEN)inc(day.bg??=new Map(),pair);
+        previous=word;
       }
     }
-    return words.length;
+    return count;
   }
   const STOP_WORDS=new Set((
     'de da ve ki ile için gibi kadar göre ama fakat lakin ancak çünkü eğer ya yada veya hem ise diye karşı doğru üzere rağmen dolayı sonra önce beri bile sadece yalnız hatta oysa halbuki meğer zaten hani işte yani falan filan fln '+
@@ -134,7 +133,9 @@ function createGoygoy() {
     for(const [word,c] of myWords){
       if(c<2||word.length<3||STOP_WORDS.has(word))continue;
       const co=(allWords.get(word)||0)-c;
+      if(co<0||c*otherTotal<=co*myTotal)continue;
       const score=Math.log((c+0.5)/(myTotal-c+0.5))-Math.log((co+0.5)/(otherTotal-co+0.5));
+      if(!(score>0))continue;
       if(top.length===limit&&top[limit-1].score>score)continue;
       const i=top.findIndex(x=>score>x.score||(score===x.score&&(c>x.count||(c===x.count&&trCollator.compare(word,x.word)<0))));
       const item={word,count:c,others:co,score};
@@ -145,7 +146,8 @@ function createGoygoy() {
     return top;
   }
   function attachment(body){
-    return body.trim().match(/^(?:<\s*(?:attached|ekli|dosya ekli):\s*([^<>]+)>|(.+?)\s*\((?:dosya ekli|file attached)\))$/i)?.slice(1).find(Boolean)?.trim();
+    const match=body.trim().match(/^(?:<\s*(?:attached|ekli|dosya ekli|dosya eklendi|ekte):\s*([^<>]+)>|(.+?)\s*\((?:dosya ekli|dosya eklendi|file attached|attached)\))$/iu);
+    return (match?.[1]||match?.[2])?.trim().split(/[\\/]/).pop();
   }
   function toDayNum(v) {
     if(v===null||v===undefined||v==='')return null;
@@ -183,10 +185,11 @@ function createGoygoy() {
   function parseMessages(messages) {
     function* lines(){
       for(const message of messages){
-        if(typeof message==='string'){yield* cleanLines(message);continue;}
-        const [line,...rest]=cleanLines(message.line);
-        yield {line,media:message.media};
-        yield* rest;
+        // Each linked-device record has exactly one sender, even when its
+        // body contains a pasted chat transcript with a timestamp.
+        const [line,...rest]=cleanLines(typeof message==='string'?message:message.line);
+        yield {line,media:message.media,authored:message.authored};
+        for(const continuation of rest)yield {line:continuation,continuation:true};
       }
     }
     return parseLines(lines(),'dmy',null);
@@ -204,16 +207,22 @@ function createGoygoy() {
       }
     }
     const years=new Map(), sessions=[], dailyBest=new Map(), allSenders=new Set();
-    let last=null,lastDay=null,lastWasMedia=false,lastHadQ=false;
+    let last=null,lastDay=null,lastWasMedia=false,lastHadQ=false,lastAuthored=true;
     let total=0,bad=0,normalDate=false,minDay=Infinity,maxDay=-Infinity;
     let prevTsMin=null, prevSender=null, prevDr=null, curSession=null, burstLen=0, burstDr=null;
+    let burstParts=null, burstId=0;
 
     function closeBurst() {
       if(burstLen>=BURST_MIN_MSGS && burstDr){
-        burstDr.bc=(burstDr.bc||0)+1;
-        burstDr.cm=(burstDr.cm||0)+burstLen;
+        if(burstParts){
+          for(const part of burstParts)(part.dr.crossRuns??=[]).push([burstId,part.n]);
+          burstId++;
+        }else{
+          burstDr.bc=(burstDr.bc||0)+1;
+          burstDr.cm=(burstDr.cm||0)+burstLen;
+        }
       }
-      burstLen=0;burstDr=null;
+      burstLen=0;burstDr=null;burstParts=null;
     }
     function flushSession() {
       if(!curSession) return;
@@ -236,15 +245,15 @@ function createGoygoy() {
 
     for(const entry of lines) {
       const l=typeof entry==='string'?entry:entry.line;
-      const v=l.match(stamp);
+      const v=entry.continuation?null:l.match(stamp);
       if(!v){
         if(last){
           collectFaces(last,l,lastDay);
           if(!lastWasMedia && lastDay){
-            const t=l.trim();
+            const t=l.replace(editSuffix,'').trim();
             if(t){
               lastDay.ch+=t.length+1;
-              lastDay.w+=countWords(t,lastDay);
+              lastDay.w+=countWords(t,lastDay,lastAuthored&&!exportNote.test(t));
               if(!lastHadQ && isQuestionText(t)){lastDay.q++;lastHadQ=true;}
             }
           }
@@ -289,7 +298,8 @@ function createGoygoy() {
       part.people.add(name);
 
       const prevWho=prevSender, prevRec=prevDr, prevGap=gap;
-      const continuesPreviousDay=!isStarter && Math.floor(prevTsMin/1440)<dayNum;
+      const crossesDay=gap!==null && Math.floor(prevTsMin/1440)<dayNum;
+      const continuesPreviousDay=!isStarter && crossesDay;
       prevTsMin=tsMin;
       prevSender=name;
 
@@ -308,14 +318,24 @@ function createGoygoy() {
         a.daily.set(dayNum,dayRec);
       }
       // Conversation rhythm signals: double texts, rapid cascades and who ends a long silence.
-      if(prevGap!==null){
+      if(crossesDay){
+        if((prevWho===name&&prevGap<=DOUBLE_TEXT_GAP_MIN)||prevGap>=STARTER_GAP_MIN)
+          prevRec.nextEdge=[dayNum,prevGap];
+      }else if(prevGap!==null){
         if(prevWho===name&&prevGap<=DOUBLE_TEXT_GAP_MIN&&prevRec)prevRec.dt=(prevRec.dt||0)+1;
         if(prevGap>=STARTER_GAP_MIN&&prevRec){
           prevRec.en=(prevRec.en||0)+1;
           if(prevGap>(prevRec.em||0))prevRec.em=prevGap;
         }
       }
-      if(prevGap!==null&&prevWho===name&&prevGap<=BURST_GAP_MIN){burstLen++;burstDr=dayRec;}
+      if(prevGap!==null&&prevWho===name&&prevGap<=BURST_GAP_MIN){
+        if(crossesDay){
+          burstParts??=[{dr:burstDr,n:burstLen}];
+          burstParts.push({dr:dayRec,n:0});
+        }
+        if(burstParts)burstParts.at(-1).n++;
+        burstLen++;burstDr=dayRec;
+      }
       else{closeBurst();burstLen=1;burstDr=dayRec;}
       prevDr=dayRec;
       dayRec.c++;
@@ -327,7 +347,8 @@ function createGoygoy() {
         dayRec.rb[replyMin]=(dayRec.rb[replyMin]||0)+1;
       }
 
-      const body=from[2]||'';
+      const body=(from[2]||'').replace(editSuffix,'');
+      lastAuthored=entry.authored!==false&&!exportNote.test(body.trim());
       const media=entry.media;
       const mediaKind=media?.kind||classifyMedia(body);
       if(mediaKind){
@@ -344,7 +365,7 @@ function createGoygoy() {
         const trimmed=body.trim();
         dayRec.tc++;
         dayRec.ch+=trimmed.length;
-        dayRec.w+=countWords(trimmed,dayRec);
+        dayRec.w+=countWords(trimmed,dayRec,lastAuthored);
         if(isQuestionText(trimmed)){dayRec.q++;lastHadQ=true;}
       }
 
@@ -370,6 +391,28 @@ function createGoygoy() {
 
   // Merge only after applying the sender and date filters. A global winner
   // can be outside the most-used items of every individual chat.
+  // Only count transitions with both endpoints in range. A run spanning
+  // midnight must still meet the four-message threshold after filtering.
+  function collectRhythm(metrics,dr,lastAllowed,runs){
+    metrics.doubleTexts+=dr.dt||0;
+    metrics.bursts+=dr.bc||0;
+    metrics.chaosMsgs+=dr.cm||0;
+    metrics.ends+=dr.en||0;
+    metrics.endMax=Math.max(metrics.endMax,dr.em||0);
+    if(dr.nextEdge && (lastAllowed===null||dr.nextEdge[0]<=lastAllowed)){
+      const gap=dr.nextEdge[1];
+      if(gap<=DOUBLE_TEXT_GAP_MIN)metrics.doubleTexts++;
+      else{metrics.ends++;metrics.endMax=Math.max(metrics.endMax,gap);}
+    }
+    if(dr.crossRuns)for(const [id,n] of dr.crossRuns){
+      const old=runs.get(id)||0, total=old+n;
+      runs.set(id,total);
+      if(total<BURST_MIN_MSGS)continue;
+      if(old<BURST_MIN_MSGS)metrics.bursts++;
+      metrics.chaosMsgs+=old<BURST_MIN_MSGS?total:n;
+    }
+  }
+
   function highlights(){
     const words=new Map(), media=new Map(), bigrams=new Map(), trigrams=new Map();
     return {
@@ -387,8 +430,18 @@ function createGoygoy() {
           }
           if(chat.assets)for(const [id,item] of chat.assets)meta.set(id,item);
         }
-        const winners=kind=>rank(media).filter(([id])=>id.startsWith(kind+':')).slice(0,4)
-          .map(([id,count])=>({id,count,kind,thumb:meta.get(id)?.thumb||null,asset:meta.get(id)?.asset}));
+        const ranked=rank(media);
+        const winners=kind=>{
+          const entries=ranked.filter(([id])=>id.startsWith(kind+':'));
+          // Retain the actual winner. Also keep renderable backups when the
+          // most frequently sent files have all disappeared from WhatsApp.
+          const picks=entries.slice(0,4);
+          for(let i=4;i<entries.length&&picks.length<8;i++){
+            const item=meta.get(entries[i][0]);
+            if(item?.thumb||item?.asset)picks.push(entries[i]);
+          }
+          return picks.map(([id,count])=>({id,count,kind,thumb:meta.get(id)?.thumb||null,asset:meta.get(id)?.asset}));
+        };
         return {topWords:wordLeaders(words),wordCloud:wordLeaders([...words].filter(([w])=>w.length<=20),30),phrases:phraseLeaders(bigrams,trigrams),topGifs:winners('gif'),topStickers:winners('sticker'),allWords:words};
       }
     };
@@ -421,7 +474,8 @@ function createGoygoy() {
     const mediaKinds={gif:0,sticker:0,audio:0,image:0,video:0,other:0};
     const chatQuestions=[], chatMeta=[];
     let longestSession=null;
-    let doubleTexts=0, bursts=0, chaosMsgs=0, ends=0, endMax=0, otherWords=null;
+    const awardMetrics={doubleTexts:0,bursts:0,chaosMsgs:0,ends:0,endMax:0};
+    let otherWords=null;
 
     // Group-specific aggregates for "Grup İçi Rolün"
     let grpChats=0, grpMyMsgs=0, grpAllMsgs=0, grpMedia=0, grpQ=0, grpText=0, grpStarters=0, grpMyStarters=0, grpReplyCount=0;
@@ -429,6 +483,7 @@ function createGoygoy() {
     let topGroup=null;
 
     for(const [recordIndex,chat] of chats.entries()) {
+      const runs=new Map();
       const chatPeople=new Set();
       let qty=0, chatAllQty=0, chatQ=0, chatText=0, chatWords=0, chatMedia=0, chatHasWho=who===null;
       const chatStarterCounts=new Map();
@@ -475,8 +530,7 @@ function createGoygoy() {
             }
             if(dr.f)for(const [f,n] of dr.f)inc(stats.faces,f,n);
             favorites.collect(dr);
-            doubleTexts+=dr.dt||0;bursts+=dr.bc||0;chaosMsgs+=dr.cm||0;ends+=dr.en||0;
-            if((dr.em||0)>endMax)endMax=dr.em;
+            collectRhythm(awardMetrics,dr,lastAllowed,runs);
             totalWords+=dr.w||0;chatWords+=dr.w||0;
             totalChars+=dr.ch||0;
             textMsgs+=dr.tc||0;
@@ -658,7 +712,7 @@ function createGoygoy() {
       if(found.length)signature=found;
     }
     const nightMsgs=stats.hours[22]+stats.hours[23]+stats.hours[0]+stats.hours[1]+stats.hours[2]+stats.hours[3]+stats.hours[4]+stats.hours[5];
-    const awardMetrics={doubleTexts,bursts,chaosMsgs,ends,endMax,nightMsgs};
+    awardMetrics.nightMsgs=nightMsgs;
     const style={
       totalWords,textMsgs,
       avgWords:textMsgs?Math.round((totalWords/textMsgs)*10)/10:0,
@@ -783,6 +837,7 @@ function createGoygoy() {
 
     let total=0, totalWords=0, textMsgs=0, mediaMsgs=0, questionMsgs=0;
     const favorites=highlights();
+    const runs=new Map();
     const mediaKinds={gif:0,sticker:0,audio:0,image:0,video:0,other:0};
     for(const [,rows] of yearIter){
       for(const [name,v] of rows){
@@ -801,8 +856,7 @@ function createGoygoy() {
           for(const h in dr.h){hours[+h]+=dr.h[h];if(+h>=22||+h<6)s.nightMsgs+=dr.h[h];}
           if(dr.f){for(const [f,n] of dr.f){inc(faces,f,n);s.emojiTotal+=n;(s.emojiSet??=new Set()).add(f);}}
           favorites.collect(dr);
-          if(dr.dt)s.doubleTexts+=dr.dt;if(dr.bc)s.bursts+=dr.bc;if(dr.cm)s.chaosMsgs+=dr.cm;
-          if(dr.en)s.ends+=dr.en;if((dr.em||0)>s.endMax)s.endMax=dr.em;
+          collectRhythm(s,dr,lastAllowed,runs);
           if(dr.mk)s.memes+=(dr.mk.gif||0)+(dr.mk.sticker||0);
           if(dr.words)for(const [w,n] of dr.words)inc(s.wordCounts??=new Map(),w,n);
           s.words+=dr.w||0;totalWords+=dr.w||0;

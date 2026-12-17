@@ -495,7 +495,49 @@ test('bridge HTTP server security guards, static isolation, SSE and import API',
   }
 });
 
-test('wa-session captures repeated GIF and sticker thumbnails in export payload', async () => {
+test('forwarded text, pasted timestamps and invisible names cannot supply my signature words', async () => {
+  const { WhatsAppSession } = await import('./bridge/wa-session.mjs');
+  const session = new WhatsAppSession();
+  session.meName = 'Ada';
+  const jid = '90000001@g.us';
+  const add = (id, mine, message) => session.ingestBaileysMessage({
+    key: { remoteJid: jid, participant: '90000002@s.whatsapp.net', id, fromMe: mine },
+    messageTimestamp: localSec(2026, 3, 10), message, pushName: '\u200eAda'
+  });
+  add('a', true, { conversation: 'kiraz kiraz' });
+  add('b', false, { conversation: 'yabancı yabancı\n\u200e[2026-03-10, 13:00:00] Ada: sahte sahte' });
+  add('c', true, { extendedTextMessage: { text: 'iletilen iletilen', contextInfo: { isForwarded: true } } });
+  const payload = session.buildExportPayload({ chatIds: [jid], from: '2026-01-01', to: '2026-12-31', summaryOnly: true });
+  const chat = payload.chats[0].stats;
+  assert.equal(chat.total, 3);
+  const mine = Goygoy.summarize([chat], 2026, 'Ada');
+  assert.equal(mine.total, 2);
+  assert.deepEqual(mine.signature.map(s => s.word), ['kiraz']);
+  await session.disconnect({ logout: false });
+});
+
+test('late sticker preview enriches a duplicate without inflating counts', async () => {
+  const { WhatsAppSession } = await import('./bridge/wa-session.mjs');
+  const session = new WhatsAppSession();
+  const jid = '90000002@s.whatsapp.net';
+  const sha = Buffer.alloc(32, 42);
+  const image = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64');
+  const add = thumbnail => session.ingestBaileysMessage({
+    key: { remoteJid: jid, id: 'sticker-1', fromMe: true },
+    messageTimestamp: localSec(2026, 3, 10),
+    message: { stickerMessage: { fileSha256: sha, pngThumbnail: thumbnail } }
+  });
+  add(null);
+  add(image);
+  const payload = session.buildExportPayload({ chatIds: [jid], from: '2026-01-01', to: '2026-12-31', summaryOnly: true });
+  assert.equal(payload.totalMessages, 1);
+  const item = payload.chats[0].topStickers[0];
+  assert.equal(item.count, 1);
+  assert.equal((await session.getReaction(item.id)).contentType, 'image/webp');
+  await session.disconnect({ logout: false });
+});
+
+test('wa-session captures repeated GIF thumbnails in export payload', async () => {
   const { WhatsAppSession } = await import('./bridge/wa-session.mjs');
   const session = new WhatsAppSession();
   session.status = 'connected';

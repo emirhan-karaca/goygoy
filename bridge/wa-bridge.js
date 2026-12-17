@@ -672,6 +672,7 @@
     if (mobile) mobile.update(next);
     if (prevStatus === 'connected' && (st === 'idle' || st === 'error')) {
       connectionVersion++;
+      bridge.archiveDisconnected?.();
       clearAvatars();
     }
     if (!prevStatus && next.historyFrom) {

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -22,6 +24,8 @@ const (
 	maxMediaCacheSize  = 16
 	maxReactionBytes   = 16 << 20
 	maxMediaCacheBytes = 32 << 20
+	maxAnimationBytes  = 1 << 20
+	animationMime      = "application/vnd.goygoy.sticker+json"
 )
 
 type mediaCopy struct {
@@ -55,7 +59,7 @@ func (cp mediaCopy) hasPath() bool {
 }
 
 func (src *source) addCopy(cp mediaCopy, thumb []byte, thumbMime string) {
-	if len(thumb) > 0 && (len(src.thumb) == 0 || cp.ts >= src.thumbTs) {
+	if len(thumb) <= maxReactionBytes && detectReactionMime(thumb, thumbMime) != "" && (len(src.thumb) == 0 || cp.ts >= src.thumbTs) {
 		src.thumb = thumb
 		src.thumbMime = thumbMime
 		src.thumbTs = cp.ts
@@ -66,7 +70,7 @@ func (src *source) addCopy(cp mediaCopy, thumb []byte, thumbMime string) {
 	replaced := false
 	for i, existing := range src.copies {
 		if cp.info.ID != "" && existing.info.ID == cp.info.ID {
-			if cp.hasPath() || !existing.hasPath() {
+			if !existing.hasPath() || (cp.hasPath() && (len(cp.file.GetMediaKey()) > 0 || len(existing.file.GetMediaKey()) == 0)) {
 				src.copies[i] = cp
 			}
 			replaced = true
@@ -151,6 +155,63 @@ func detectReactionMime(data []byte, fallback string) string {
 	return ""
 }
 
+// Only accept the primary vector animation. Never extract archive paths to
+// disk or forward arbitrary ZIP/JSON data as a browser image.
+func stickerAnimation(data []byte) []byte {
+	if len(data) == 0 || len(data) > maxReactionBytes {
+		return nil
+	}
+	if bytes.HasPrefix(data, []byte("PK\x03\x04")) {
+		reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil || len(reader.File) > 64 {
+			return nil
+		}
+		var animation []byte
+		for _, file := range reader.File {
+			if file.Name != "animation/animation.json" || file.UncompressedSize64 > maxAnimationBytes {
+				continue
+			}
+			rc, err := file.Open()
+			if err != nil {
+				return nil
+			}
+			animation, err = io.ReadAll(io.LimitReader(rc, maxAnimationBytes+1))
+			rc.Close()
+			if err != nil {
+				return nil
+			}
+			break
+		}
+		data = animation
+	}
+	if len(data) == 0 || len(data) > maxAnimationBytes || !json.Valid(data) {
+		return nil
+	}
+	var header struct {
+		W, H   int
+		Layers []json.RawMessage
+	}
+	if json.Unmarshal(data, &header) != nil || header.W < 1 || header.W > 2048 ||
+		header.H < 1 || header.H > 2048 || len(header.Layers) == 0 || len(header.Layers) > 256 {
+		return nil
+	}
+	return data
+}
+
+func (s *session) preview(id string, cp mediaCopy, data []byte) obj {
+	mime := detectReactionMime(data, cp.mime)
+	if mime == "" && strings.HasPrefix(id, "sticker:") && (cp.isLottie || bytes.HasPrefix(data, []byte("PK\x03\x04"))) {
+		if animation := stickerAnimation(data); animation != nil {
+			data, mime = animation, animationMime
+		}
+	}
+	if mime == "" {
+		return nil
+	}
+	s.cacheMedia(id, mime, data)
+	return obj{"mime": mime, "data": data}
+}
+
 func isRetryableMediaErr(err error) bool {
 	if err == nil {
 		return false
@@ -166,7 +227,7 @@ func isRetryableMediaErr(err error) bool {
 }
 
 func (s *session) downloadCopy(ctx context.Context, cp mediaCopy, overridePath string) ([]byte, error) {
-	if cp.file == nil || cp.isLottie || cp.size > maxReactionBytes || s.client == nil {
+	if cp.file == nil || cp.size > maxReactionBytes || s.client == nil {
 		return nil, errors.New("undownloadable")
 	}
 	if overridePath == "" && len(cp.file.GetDirectPath()) > 0 {
@@ -194,7 +255,7 @@ func (s *session) downloadCopy(ctx context.Context, cp mediaCopy, overridePath s
 }
 
 func (s *session) retryDownloadCopy(ctx context.Context, cp mediaCopy) ([]byte, error) {
-	if cp.file == nil || cp.isLottie || cp.size > maxReactionBytes || s.client == nil {
+	if cp.file == nil || cp.size > maxReactionBytes || s.client == nil {
 		return nil, errors.New("undownloadable")
 	}
 	mediaKey := cp.file.GetMediaKey()
@@ -284,8 +345,11 @@ func (s *session) media(q command) obj {
 			}
 		}
 	}
-	src := s.sources[q.ID]
+	src, recorded := s.sources[q.ID]
 	copies := append([]mediaCopy(nil), src.copies...)
+	if recent, ok := s.recentStickers[q.ID]; recorded && ok {
+		copies = append([]mediaCopy{recent}, copies...)
+	}
 	thumb := src.thumb
 	thumbMime := src.thumbMime
 	k := s.key(q.Jid)
@@ -306,14 +370,13 @@ func (s *session) media(q command) obj {
 				if ctx.Err() != nil {
 					break
 				}
-				if cp.isLottie || cp.size > maxReactionBytes {
+				if cp.size > maxReactionBytes {
 					continue
 				}
 				data, err := s.downloadCopy(ctx, cp, "")
 				if err == nil && len(data) > 0 {
-					if mime := detectReactionMime(data, cp.mime); mime != "" {
-						s.cacheMedia(q.ID, mime, data)
-						return obj{"mime": mime, "data": data}
+					if hit := s.preview(q.ID, cp, data); hit != nil {
+						return hit
 					}
 					continue
 				}
@@ -328,9 +391,8 @@ func (s *session) media(q command) obj {
 				}
 				data, err := s.retryDownloadCopy(ctx, cp)
 				if err == nil && len(data) > 0 {
-					if mime := detectReactionMime(data, cp.mime); mime != "" {
-						s.cacheMedia(q.ID, mime, data)
-						return obj{"mime": mime, "data": data}
+					if hit := s.preview(q.ID, cp, data); hit != nil {
+						return hit
 					}
 				}
 			}

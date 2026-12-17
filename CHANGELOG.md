@@ -2,6 +2,16 @@
 
 Bu proje [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler. Sürüm notları ve indirilebilir dosyalar [GitHub sürümlerinde](https://github.com/emirhan-karaca/goygoy/releases) yer alır.
 
+## [1.3.1] — 2026-12-17
+
+### Düzeltmeler
+
+- **Favori çıkartma önizlemesi (Android bağlı cihaz):** Aynı çıkartmanın sonradan gelen kopyaları ve küçük resmi mevcut kayda ekleniyor; son kullanılan çıkartmalar indirme yolu olarak kullanılıyor. Desteklenen Lottie çıkartmaları cihazda bir önizleme karesine dönüştürülüyor. Favori dosya açılamazsa erişilebilen başka bir gönderi “Öne çıkan çıkartma” başlığı ve kendi kullanım sayısıyla gösteriliyor.
+- **İmza kelimeleri:** Yalnızca seçilen kişinin kendi yazdığı mesajlardan seçiliyor; kelimenin kişide en az iki kez geçmesi ve kullanım oranının diğerlerinden yüksek olması gerekiyor. Bağlı cihazda iletilen metinler, yanıtlardaki alıntılar, sistem notları, dosya ek adları ve bağlantılar kişisel imzaya girmiyor; iletilen mesajlar mesaj sayısında ve arşiv aramasında kalıyor. Kalabalık gruplarda imzalar sayfalara bölünüyor ve seçilen kişi ilk sırada görünüyor.
+- **Tarih aralığı ve ödüller:** Gece yarısına taşan mesaj serileri, çift mesajlar ve uzun sessizlikler seçili günlere göre sayılıyor. Emoji Ekonomisti toplam emoji yerine mesaj başına emoji oranını kullanıyor.
+- **Arşiv araması:** Android’de aynı saniyeye denk gelen mesajların sayfalama sırası sabitlendi. Kaynak değiştirildiğinde gönderen listesi düzeliyor; bağlantı kesilince canlı sonuçlar, sorgu ve filtreler temizleniyor.
+- **Emülatör testleri:** `-PtargetAbi=x86_64` ile x86_64 test derlemesi eklendi; telefon paketi ARM64 olarak kalıyor. Android uygulaması Lottie Android 6.7.1 bağımlılığını içerir ve üçüncü taraf bildirimleri güncellendi.
+
 ## [1.3.0] — 2026-12-15
 
 ### Eklenenler
@@ -36,5 +46,6 @@ Bu proje [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler
 - Android APK’sı yerel geliştirme anahtarıyla imzalanmış bir önizlemedir; mağaza dağıtımı için hazırlanmadı. Paket, içerdiği `libsignal` nedeniyle GPLv3 koşullarıyla dağıtılır; kaynak paketi her sürümle birlikte yayımlanır.
 - Kullanılabilir geçmiş, profil fotoğrafları ve medya WhatsApp’ın sağladığı içerikle sınırlıdır.
 
+[1.3.1]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.1
 [1.3.0]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.0
 [1.2.0]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.2.0

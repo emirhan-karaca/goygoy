@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -23,7 +24,7 @@ type message struct {
 	ts                          int64
 	sequence                    int
 	day, sender, body, kind, id string
-	mine                        bool
+	mine, forwarded             bool
 }
 type chat struct {
 	name       string
@@ -38,7 +39,19 @@ type chat struct {
 }
 
 func clean(x string) string {
-	x = strings.Join(strings.Fields(strings.ReplaceAll(x, ":", " ")), " ")
+	// Apply the same normalization as the web bridge before comparing a
+	// contact's label with the linked user's own name.
+	x = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\u200b', r == '\u200e', r == '\u200f', r == '\ufeff',
+			r >= '\u202a' && r <= '\u202e', r >= '\u2066' && r <= '\u2069':
+			return -1
+		case r == ':', r < 32:
+			return ' '
+		}
+		return r
+	}, x)
+	x = strings.Join(strings.Fields(x), " ")
 	if r := []rune(x); len(r) > 80 {
 		return string(r[:80])
 	}
@@ -171,6 +184,25 @@ func (s *session) history(data *waHistorySync.HistorySync) {
 			s.names[s.key(jid(p.GetID()))] = n
 		}
 	}
+	// RecentStickers can arrive before or after a conversation. These entries
+	// only supply another download path for an already counted sticker.
+	for _, sticker := range data.GetRecentStickers() {
+		if len(sticker.GetFileSHA256()) != sha256.Size || sticker.GetFileLength() > maxReactionBytes {
+			continue
+		}
+		cp := mediaCopy{file: sticker, rawURL: sticker.GetURL(), mime: "image/webp",
+			size: sticker.GetFileLength(), ts: int64(sticker.GetLastStickerSentTS()), isLottie: sticker.GetIsLottie()}
+		if !cp.hasPath() {
+			continue
+		}
+		id := "sticker:" + hex.EncodeToString(sticker.GetFileSHA256())
+		if s.recentStickers == nil {
+			s.recentStickers = make(map[string]mediaCopy)
+		}
+		if old, ok := s.recentStickers[id]; !ok || old.ts <= cp.ts {
+			s.recentStickers[id] = cp
+		}
+	}
 	s.chunks++
 	s.progress = int(data.GetProgress())
 	s.phase = data.GetSyncType().String()
@@ -277,7 +309,8 @@ func (s *session) add(m *events.Message) {
 		s.alias(k, i.RecipientAlt.ToNonAD().String())
 	}
 	c := s.get(k)
-	if _, seen := c.messages[i.ID]; seen {
+	previous, seen := c.messages[i.ID]
+	if seen && previous.id == "" {
 		return
 	}
 	day := i.Timestamp.In(s.zone).Format(time.DateOnly)
@@ -297,9 +330,11 @@ func (s *session) add(m *events.Message) {
 	var thumb []byte
 	var thumbMime string
 	var hash []byte
+	var contextInfo *waE2E.ContextInfo
 	switch {
 	case msg.GetVideoMessage() != nil:
 		v := msg.GetVideoMessage()
+		contextInfo = v.GetContextInfo()
 		r.kind = "video"
 		r.body = strings.ReplaceAll(strings.ReplaceAll(v.GetCaption(), "\n", " "), "\r", " ")
 		if v.GetGifPlayback() {
@@ -325,7 +360,7 @@ func (s *session) add(m *events.Message) {
 				hash = sum[:]
 			}
 		}
-		cp = mediaCopy{file: v, rawURL: v.GetURL(), info: i, mime: "image/webp", size: v.GetFileLength(), ts: r.ts, isLottie: v.GetIsLottie()}
+		cp = mediaCopy{file: v, rawURL: v.GetURL(), info: i, mime: "image/webp", size: v.GetFileLength(), ts: r.ts, isLottie: m.IsLottieSticker || v.GetIsLottie()}
 		thumb = v.GetPngThumbnail()
 		thumbMime = "image/png"
 	case msg.GetPtvMessage() != nil:
@@ -334,25 +369,41 @@ func (s *session) add(m *events.Message) {
 		r.kind = "audio"
 	case msg.GetImageMessage() != nil:
 		v := msg.GetImageMessage()
+		contextInfo = v.GetContextInfo()
 		r.kind = "image"
 		r.body = strings.ReplaceAll(strings.ReplaceAll(v.GetCaption(), "\n", " "), "\r", " ")
 	case msg.GetDocumentMessage() != nil:
+		contextInfo = msg.GetDocumentMessage().GetContextInfo()
 		r.kind = "other"
 		r.body = strings.ReplaceAll(strings.ReplaceAll(msg.GetDocumentMessage().GetCaption(), "\n", " "), "\r", " ")
 	case msg.GetContactMessage() != nil || msg.GetLocationMessage() != nil:
 		r.kind = "other"
 	default:
+		contextInfo = msg.GetExtendedTextMessage().GetContextInfo()
 		r.body = first(msg.GetConversation(), msg.GetExtendedTextMessage().GetText())
 		if r.body == "" {
 			return
 		}
 		r.body = strings.ReplaceAll(strings.ReplaceAll(r.body, "\n", " "), "\r", " ")
 	}
+	r.forwarded = contextInfo.GetIsForwarded() || contextInfo.GetForwardingScore() > 0
+	if len(hash) == 0 && len(thumb) > 0 {
+		sum := sha256.Sum256(thumb)
+		hash = sum[:]
+	}
 	if len(hash) > 0 {
 		r.id = r.kind + ":" + hex.EncodeToString(hash)
+		if seen && previous.id != r.id {
+			return
+		}
 		src := s.sources[r.id]
 		src.addCopy(cp, thumb, thumbMime)
 		s.sources[r.id] = src
+	}
+	// History and realtime events can supply complementary media metadata.
+	// Preserve the original sender, message and counts on a duplicate.
+	if seen {
+		return
 	}
 	if c.oldest.ID == "" || i.Timestamp.Before(c.oldest.Timestamp) {
 		c.oldest = i
@@ -442,16 +493,18 @@ func (s *session) export(q command) obj {
 		lines := make([]any, 0, n)
 		for _, r := range selected {
 			line := "[" + time.Unix(r.ts, 0).In(zone).Format("2006-01-02, 15:04:05") + "] " + r.sender + ": " + r.body
-			if r.kind != "" {
-				mediaTag := "<Medya dahil edilmedi>"
-				if r.body != "" {
-					lines = append(lines, obj{"line": line, "media": obj{"kind": r.kind, "id": r.id}})
-				} else {
-					lines = append(lines, obj{"line": line + mediaTag, "media": obj{"kind": r.kind, "id": r.id}})
-				}
-			} else {
+			if r.kind == "" && !r.forwarded {
 				lines = append(lines, line)
+				continue
 			}
+			item := obj{"line": line, "authored": !r.forwarded}
+			if r.kind != "" {
+				if r.body == "" {
+					item["line"] = line + "<Medya dahil edilmedi>"
+				}
+				item["media"] = obj{"kind": r.kind, "id": r.id, "hasCaption": r.body != ""}
+			}
+			lines = append(lines, item)
 		}
 		row["lines"] = lines
 	}

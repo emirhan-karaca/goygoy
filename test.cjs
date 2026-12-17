@@ -459,6 +459,54 @@ test('word ranking handles Turkish casing, multiline, punctuation, media, masks,
  assert.deepEqual(onlyStops.style.topWords,[['de',2],['da',1]]);
 });
 
+test('signatures require personal usage and a strictly higher rate, not system labels or attachment names',()=>{
+ const lines=['bahçe bahçe kahve kahve','bilet 2 lira','bilet https://example.test lira',
+  'Merhaba <Bu mesaj düzenlendi>','Merhaba <Bu mesaj düzenlendi>',
+  'You deleted this message','You deleted this message',
+  'STK-20261214-WA0099.webp (dosya eklendi)','STK-20261214-WA0088.webp (dosya eklendi)'];
+ const chat=G.parse([...lines.map(body=>'15.03.26 13:00 - A: '+body),'15.03.26 13:02 - B: kahve kahve kahve kahve'].join('\n'));
+ const a=G.summarize([chat],2026,'A');
+ assert.deepEqual(a.signature.map(s=>s.word),['bahçe','bilet','lira','merhaba']);
+ assert.deepEqual(a.style.phrases.bi.filter(([phrase])=>phrase==='bilet lira'),[]);
+ assert.equal(a.style.mediaKinds.sticker,2);
+ assert.equal(a.style.wordCloud.some(([word])=>['düzenlendi','message','deleted','stk','webp'].includes(word)),false);
+ const equal=G.parse('15.03.26 13:00 - A: ortak ortak\n15.03.26 13:02 - B: ortak ortak ortak');
+ assert.equal(G.summarize([equal],2026,'A').signature,null);
+ assert.equal(G.summarize([equal],2026,'B').signature,null);
+});
+
+test('selected group member is first on signature pages even when less active',()=>{
+ const lines=['çanta','sandal','palmiye','kiraz'].map((word,i)=>'15.03.26 13:00 - '+('ABCD'[i])+': '+word+' '+word);
+ const chat=G.parse(lines.join('\n'));
+ const group=G.summarizeChat(chat,2026,'D');
+ const source=fs.readFileSync('dist/main.js','utf8').split('const examples=')[0];
+ const view=vm.runInNewContext(source+'\n;({slides,duoSlides})',{Goygoy:G});
+ const cards=view.duoSlides(group,false).filter(c=>c.png.signature);
+ assert.equal(cards.length,2);
+ assert.equal(cards[0].png.signature[0].name,'Sen');
+ assert.equal(cards[0].png.signature[0].words[0][0],'kiraz');
+ assert.equal(cards.flatMap(c=>c.png.signature).length,4);
+ const one=view.slides(G.summarize([chat],2026,'D'),false).find(c=>c.color==='signature');
+ assert.equal(one.png.hero,'kiraz');
+ assert.doesNotMatch(JSON.stringify(view.duoSlides(group,true)),/çanta|sandal|palmiye|kiraz/);
+});
+
+test('awards only count the part of a midnight run inside the date range',()=>{
+ const chat=G.parse([
+  '01.05.26 23:58 - A: ilk','01.05.26 23:59 - A: ikinci',
+  '02.05.26 00:00 - A: üçüncü','02.05.26 00:01 - A: dördüncü',
+  '03.05.26 10:00 - B: sonra'
+ ].join('\n'));
+ for(const [from,to,expected] of [
+  ['01','01',[1,0,0,0]],['02','02',[1,0,0,0]],['01','02',[3,1,4,0]],['01','03',[3,1,4,1]]
+ ]){
+  const range={from:'2026-05-'+from,to:'2026-05-'+to};
+  const solo=G.summarize([chat],range,'A').awardMetrics;
+  const member=G.summarizeChat(chat,range,'A').members.find(m=>m.name==='A');
+  for(const m of [solo,member])assert.deepEqual([m.doubleTexts,m.bursts,m.chaosMsgs,m.ends],expected);
+ }
+});
+
 test('rich word analysis: phrases, cloud, signature words and award metrics (filters and masks)',()=>{
  const chat=G.parse([
   '01.05.26 10:00 - A: İyi geceler kahve içelim mi',
