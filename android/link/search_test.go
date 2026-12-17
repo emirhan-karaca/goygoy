@@ -115,10 +115,7 @@ func TestSearchMessagesAndFilters(t *testing.T) {
 }
 
 func TestGoSearchParityWithJS(t *testing.T) {
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not installed")
-	}
+	nodeBin := requireNode(t)
 	foldInputs := []string{"İSTANBUL IŞIK CAFÉ", "Ğüneş çiçeği", "Straße ÆØ", "Iİıi ŞşĞğÜüÖöÇç", "“Akıllı” tırnak"}
 	texts := []string{
 		"İyi geceler kahve içelim", "Geceler iyi kahve", "Kahveler hazır", "release notları",

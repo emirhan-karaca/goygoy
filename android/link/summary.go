@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"maps"
 	"regexp"
 	"slices"
@@ -28,12 +29,51 @@ const (
 )
 
 var (
-	urlRe       = regexp.MustCompile(`(?i)(?:https?://|www\.)\S+|[^\s@]+@[^\s@]+\.[^\s@]+`)
-	wordTokenRe = regexp.MustCompile(`[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*`)
-	trCliticRe  = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])\p{L}+\s+(?:m[ıiuü](?:y[ıiuü]m|s[ıiuü]n|y[ıiuü]z|s[ıiuü]n[ıiuü]z|lar|ler|d[ıiuü]r|yd[ıiuü]|ym[ıiuü]ş)?)(?:$|[^\p{L}\p{N}])`)
-	trStartRe   = regexp.MustCompile(`^(?:naber|ne\s+haber|nasılsın|nasılsınız|napıyorsun|napıyon|napıyosun|napıon|ne\s+yapıyorsun|ne\s+yapıyon|noldu|ne\s+oldu|nerdesin|neredesin|neredeydin|nereye|nerede|nerde|nereden|nerden|ne\s+zaman|saat\s+kaç|saat\s+kaçta|kaçta|kaça|kaç\s+kişi|kaç\s+lira|kaç\s+tl|hangisi|hangi\s+\p{L}+|neden|niye|niçin|acaba|kim\s+\p{L}+|kiminle|kime|kimi)(?:$|[^\p{L}\p{N}])`)
-	trPhraseRe  = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])(?:naber|ne\s+haber|nasılsın|nasılsınız|napıyorsun|napıyon|nerdesin|neredesin|ne\s+zaman|saat\s+kaçta|olur\s+mu|var\s+mı|yok\s+mu|tamam\s+mı|müsait\s+misin|gelecek\s+misin|geliyor\s+musun)(?:$|[^\p{L}\p{N}])`)
+	urlRe        = regexp.MustCompile(`(?i)(?:https?://|www\.)\S+|[^\s@]+@[^\s@]+\.[^\s@]+`)
+	wordTokenRe  = regexp.MustCompile(`[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*`)
+	trCliticRe   = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])\p{L}+\s+(?:m[ıiuü](?:y[ıiuü]m|s[ıiuü]n|y[ıiuü]z|s[ıiuü]n[ıiuü]z|lar|ler|d[ıiuü]r|yd[ıiuü]|ym[ıiuü]ş)?)(?:$|[^\p{L}\p{N}])`)
+	trStartRe    = regexp.MustCompile(`^(?:naber|ne\s+haber|nasılsın|nasılsınız|napıyorsun|napıyon|napıyosun|napıon|ne\s+yapıyorsun|ne\s+yapıyon|noldu|ne\s+oldu|nerdesin|neredesin|neredeydin|nereye|nerede|nerde|nereden|nerden|ne\s+zaman|saat\s+kaç|saat\s+kaçta|kaçta|kaça|kaç\s+kişi|kaç\s+lira|kaç\s+tl|hangisi|hangi\s+\p{L}+|neden|niye|niçin|acaba|kim\s+\p{L}+|kiminle|kime|kimi)(?:$|[^\p{L}\p{N}])`)
+	trPhraseRe   = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])(?:naber|ne\s+haber|nasılsın|nasılsınız|napıyorsun|napıyon|nerdesin|neredesin|ne\s+zaman|saat\s+kaçta|olur\s+mu|var\s+mı|yok\s+mu|tamam\s+mı|müsait\s+misin|gelecek\s+misin|geliyor\s+musun)(?:$|[^\p{L}\p{N}])`)
+	lineStampRe  = regexp.MustCompile(`^\s*\[?\d{1,4}[./-]\d{1,2}[./-]\d{1,4}`)
+	editSuffixRe = regexp.MustCompile(`(?i)\s*<\s*(?:bu mesaj düzenlendi|this message was edited|edited)\s*>\s*$`)
+	exportNoteRe = regexp.MustCompile(`(?i)^(?:<)?(?:bu mesaj silindi|bu mesajı sildiniz|bu mesajı sildin|this message was deleted|you deleted this message|this message was edited|bu mesaj düzenlendi)(?:>)?[.!]?$`)
 )
+
+func jsTrim(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return unicode.IsSpace(r) || r == '\ufeff' })
+}
+
+func sanitizeBodyForTxt(body string) string {
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	body = strings.ReplaceAll(body, "\r", "\n")
+	lines := strings.Split(body, "\n")
+	for i := 1; i < len(lines); i++ {
+		if lineStampRe.MatchString(lines[i]) {
+			lines[i] = "> " + lines[i]
+		}
+	}
+	out := jsTrim(strings.Join(lines, "\n"))
+	if out == "" {
+		return "<Medya>"
+	}
+	return out
+}
+
+func cleanTextLine(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\u0000' || r == '\u200b' || r == '\u200e' || r == '\u200f' ||
+			(r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069') || r == '\ufeff':
+			continue
+		case r == '\u00a0' || r == '\u202f':
+			b.WriteByte(' ')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
 
 func trLower(s string) string {
 	s = norm.NFC.String(s)
@@ -382,6 +422,14 @@ func encodeSessionPart(p *sessionPart) obj {
 // summarizeSelected computes the exact Goygoy stats payload directly in Go,
 // eliminating text formatting + WebView regex re-parsing during Android import.
 func summarizeSelected(selected []message, zone *time.Location) obj {
+	stats, err := summarizeSelectedChecked(selected, zone)
+	if err != nil {
+		return problem(err.Error())
+	}
+	return stats
+}
+
+func summarizeSelectedChecked(selected []message, zone *time.Location) (obj, error) {
 	sortMessages(selected)
 
 	years := map[int]map[string]*authorStats{}
@@ -452,8 +500,23 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		burstParts = nil
 	}
 
+	collectFaces := func(a *authorStats, dr *dayStats, text string) {
+		if text == "" {
+			return
+		}
+		extractEmojis(text, func(face string) {
+			if utf16Len(face) <= maxFaceUTF16 && (len(a.faces) < maxFacesYr || a.faces[face] > 0) {
+				a.faces[face]++
+				if dr.f == nil {
+					dr.f = map[string]int{}
+				}
+				dr.f[face]++
+			}
+		})
+	}
+
 	for _, r := range selected {
-		sender := r.sender
+		sender := jsTrim(cleanTextLine(r.sender))
 		if sender == "" {
 			continue
 		}
@@ -468,6 +531,24 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		dayNum := int(time.Date(year, mo, dom, 0, 0, 0, 0, time.UTC).Unix() / 86400)
 		tsMin := dayNum*1440 + hour*60 + minute
 		allSenders[sender] = struct{}{}
+
+		yMap := years[year]
+		if yMap == nil {
+			yMap = map[string]*authorStats{}
+			years[year] = yMap
+		}
+		a := yMap[sender]
+		if a == nil {
+			if len(yMap) >= maxSendersYr {
+				return nil, errors.New("Dosyada çok fazla farklı gönderen var.")
+			}
+			a = &authorStats{
+				days:  map[int]int{},
+				faces: map[string]int{},
+				daily: map[int]*dayStats{},
+			}
+			yMap[sender] = a
+		}
 
 		hasGap := hasPrev && tsMin >= prevTsMin
 		gap := 0
@@ -502,23 +583,6 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		prevTsMin = tsMin
 		prevSender = sender
 
-		yMap := years[year]
-		if yMap == nil {
-			yMap = map[string]*authorStats{}
-			years[year] = yMap
-		}
-		a := yMap[sender]
-		if a == nil {
-			if len(yMap) >= maxSendersYr {
-				continue
-			}
-			a = &authorStats{
-				days:  map[int]int{},
-				faces: map[string]int{},
-				daily: map[int]*dayStats{},
-			}
-			yMap[sender] = a
-		}
 		a.total++
 		total++
 		a.hours[hour]++
@@ -581,6 +645,17 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 			dr.rb[rKey]++
 		}
 
+		// Mirror Goygoy.parseMessages on the full exported line: sanitize the
+		// body, remove invisible marks like cleanLines, then count/trim each
+		// continuation line separately with the same media/authored rules.
+		bodyForExport := sanitizeBodyForTxt(r.body)
+		segments := strings.Split(cleanTextLine(bodyForExport), "\n")
+		body := segments[0]
+		body = editSuffixRe.ReplaceAllString(body, "")
+		authored := !r.forwarded && !r.notAuthored
+		lastAuthored := authored && !exportNoteRe.MatchString(jsTrim(body))
+		lastWasMedia := false
+		lastHadQ := false
 		if r.kind != "" {
 			if r.id != "" {
 				if dr.mediaIds == nil {
@@ -593,26 +668,33 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 				dr.mk = map[string]int{}
 			}
 			dr.mk[r.kind]++
+			lastWasMedia = true
 		}
-		trimmed := strings.TrimSpace(r.body)
-		if r.kind == "" || trimmed != "" {
+		if r.kind == "" || r.hasCaption {
+			lastWasMedia = false
+			trimmed := jsTrim(body)
 			dr.tc++
 			dr.ch += utf16Len(trimmed)
-			dr.w += countWordsAndTrack(trimmed, dr, !r.forwarded)
+			dr.w += countWordsAndTrack(trimmed, dr, lastAuthored)
 			if isQuestionText(trimmed) {
 				dr.q++
+				lastHadQ = true
 			}
 		}
-		if r.body != "" {
-			extractEmojis(r.body, func(face string) {
-				if utf16Len(face) <= maxFaceUTF16 && (len(a.faces) < maxFacesYr || a.faces[face] > 0) {
-					a.faces[face]++
-					if dr.f == nil {
-						dr.f = map[string]int{}
+		collectFaces(a, dr, body)
+		for _, line := range segments[1:] {
+			collectFaces(a, dr, line)
+			if !lastWasMedia {
+				trimmed := jsTrim(editSuffixRe.ReplaceAllString(line, ""))
+				if trimmed != "" {
+					dr.ch += utf16Len(trimmed) + 1
+					dr.w += countWordsAndTrack(trimmed, dr, lastAuthored && !exportNoteRe.MatchString(trimmed))
+					if !lastHadQ && isQuestionText(trimmed) {
+						dr.q++
+						lastHadQ = true
 					}
-					dr.f[face]++
 				}
-			})
+			}
 		}
 
 		if dayNum < minDay {
@@ -684,5 +766,5 @@ func summarizeSelected(selected []message, zone *time.Location) obj {
 		"maxDay":           maxDay,
 		"participantCount": len(allSenders),
 		"sessions":         encSessions,
-	}
+	}, nil
 }

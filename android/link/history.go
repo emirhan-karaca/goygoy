@@ -21,21 +21,24 @@ type waHistorySyncMsgBatch struct {
 }
 
 type message struct {
-	ts                          int64
-	sequence                    int
-	day, sender, body, kind, id string
-	mine, forwarded             bool
+	ts                                       int64
+	sequence                                 int
+	day, sender, body, kind, id              string
+	mine, forwarded, notAuthored, hasCaption bool
 }
 type chat struct {
-	name       string
-	messages   map[string]message
-	oldest     types.MessageInfo
-	boundary   string
-	last       int64
-	rangeFrom  string
-	rangeTo    string
-	rangeCount int
-	dirty      bool
+	name          string
+	messages      map[string]message
+	oldest        types.MessageInfo
+	boundary      string
+	last          int64
+	rangeFrom     string
+	rangeTo       string
+	rangeCount    int
+	rangeLast     int64
+	avatarVersion int
+	labelCache    string
+	dirty         bool
 }
 
 func clean(x string) string {
@@ -73,6 +76,74 @@ func first(a ...string) string {
 	return ""
 }
 func (s *session) key(x string) string { return first(s.aliases[x], x) }
+func (s *session) bumpAvatar(k string) {
+	key := s.key(k)
+	if c := s.chats[key]; c != nil {
+		c.avatarVersion++
+		label, _ := s.chatLabel(key)
+		c.labelCache = label
+	}
+}
+func (s *session) noteAvatarChange(k string, hadValue bool) {
+	key := s.key(k)
+	c := s.chats[key]
+	if c == nil || (!hadValue && c.labelCache == "") {
+		return
+	}
+	s.bumpAvatar(key)
+}
+func (s *session) setSaved(k, v string) {
+	old := s.saved[k]
+	if old == v {
+		return
+	}
+	s.saved[k] = v
+	s.noteAvatarChange(k, old != "")
+}
+func (s *session) setName(k, v string) {
+	old := s.names[k]
+	if old == v {
+		return
+	}
+	s.names[k] = v
+	s.noteAvatarChange(k, old != "")
+}
+func (s *session) nextMediaSeqLocked() uint64 {
+	s.mediaSeq++
+	return s.mediaSeq
+}
+func (s *session) storeSourceLocked(id string, src source) {
+	src.seq = s.nextMediaSeqLocked()
+	if _, exists := s.sources[id]; !exists && len(s.sources) >= maxMediaSources {
+		oldestID := ""
+		var oldestSeq uint64
+		for key, item := range s.sources {
+			if oldestID == "" || item.seq < oldestSeq {
+				oldestID, oldestSeq = key, item.seq
+			}
+		}
+		if oldestID != "" {
+			delete(s.sources, oldestID)
+		}
+	}
+	s.sources[id] = src
+}
+func (s *session) storeRecentStickerLocked(id string, cp mediaCopy) {
+	if _, exists := s.recentStickers[id]; !exists && len(s.recentStickers) >= maxRecentStickers {
+		oldestID := ""
+		var oldestSeq uint64
+		for key, item := range s.recentStickers {
+			if oldestID == "" || item.seq < oldestSeq {
+				oldestID, oldestSeq = key, item.seq
+			}
+		}
+		if oldestID != "" {
+			delete(s.recentStickers, oldestID)
+		}
+	}
+	cp.seq = s.nextMediaSeqLocked()
+	s.recentStickers[id] = cp
+}
 func (s *session) alias(a, b string) {
 	if strings.HasSuffix(b, "@lid") {
 		a, b = b, a
@@ -84,7 +155,12 @@ func (s *session) alias(a, b string) {
 	s.lids[b] = a
 	s.saved[b] = first(s.saved[b], s.saved[a])
 	s.names[b] = first(s.names[b], s.names[a])
+	// Mapping metadata can change the resolved avatar for either chat key.
+	if target := s.chats[b]; target != nil {
+		target.avatarVersion++
+	}
 	if old := s.chats[a]; old != nil {
+		old.avatarVersion++
 		delete(s.chats, a)
 		if c := s.chats[b]; c == nil {
 			s.chats[b] = old
@@ -110,6 +186,10 @@ func (s *session) alias(a, b string) {
 		s.olderNotify[b] = wake
 		delete(s.olderNotify, a)
 	}
+	if c := s.chats[b]; c != nil {
+		label, _ := s.chatLabel(b)
+		c.labelCache = label
+	}
 	s.revision++
 }
 func (s *session) contacts() {
@@ -125,10 +205,10 @@ func (s *session) contacts() {
 	for user, c := range entries {
 		k := s.key(user.ToNonAD().String())
 		if n := clean(first(c.FullName, c.FirstName)); n != "" {
-			s.saved[k] = n
+			s.setSaved(k, n)
 		}
 		if n := clean(first(c.PushName, c.BusinessName)); n != "" {
-			s.names[k] = n
+			s.setName(k, n)
 		}
 	}
 	s.revision++
@@ -181,7 +261,7 @@ func (s *session) history(data *waHistorySync.HistorySync) {
 	}
 	for _, p := range data.GetPushnames() {
 		if n := clean(p.GetPushname()); n != "" {
-			s.names[s.key(jid(p.GetID()))] = n
+			s.setName(s.key(jid(p.GetID())), n)
 		}
 	}
 	// RecentStickers can arrive before or after a conversation. These entries
@@ -200,7 +280,7 @@ func (s *session) history(data *waHistorySync.HistorySync) {
 			s.recentStickers = make(map[string]mediaCopy)
 		}
 		if old, ok := s.recentStickers[id]; !ok || old.ts <= cp.ts {
-			s.recentStickers[id] = cp
+			s.storeRecentStickerLocked(id, cp)
 		}
 	}
 	s.chunks++
@@ -232,7 +312,15 @@ func (s *session) history(data *waHistorySync.HistorySync) {
 			}
 		}
 		c := s.get(key)
-		c.name = first(clean(conv.GetName()), clean(conv.GetDisplayName()), c.name)
+		if n := first(clean(conv.GetName()), clean(conv.GetDisplayName())); n != "" && c.name != n {
+			old := c.name
+			c.name = n
+			if old != "" || c.labelCache != "" {
+				c.avatarVersion++
+				label, _ := s.chatLabel(key)
+				c.labelCache = label
+			}
+		}
 		fromStr, fromUnix := s.from, s.fromUnix
 		s.Unlock()
 
@@ -293,13 +381,119 @@ func (s *session) get(k string) *chat {
 	}
 	return s.chats[k]
 }
+func mediaPlaceholder(kind string) string {
+	switch kind {
+	case "gif":
+		return "<GIF>"
+	case "sticker":
+		return "<Çıkartma>"
+	case "audio":
+		return "<Sesli mesaj>"
+	case "image":
+		return "<Fotoğraf>"
+	case "video":
+		return "<Video>"
+	case "other":
+		return "<Medya>"
+	}
+	return ""
+}
+
+// messageContent mirrors contentText/mediaKind/authored in bridge/wa-session.mjs
+// so native Go summaries and the web engine classify every message type alike.
+func messageContent(msg *waE2E.Message) (body, kind string, hasCaption, notAuthored, ok bool) {
+	if msg == nil {
+		return "", "", false, false, false
+	}
+	if msg.Conversation != nil {
+		return *msg.Conversation, "", false, false, true
+	}
+	if ext := msg.GetExtendedTextMessage(); ext != nil && ext.Text != nil {
+		return *ext.Text, "", false, false, true
+	}
+	if img := msg.GetImageMessage(); img != nil && img.Caption != nil && jsTrim(*img.Caption) != "" {
+		return *img.Caption, "image", true, false, true
+	}
+	if vid := msg.GetVideoMessage(); vid != nil && vid.Caption != nil && jsTrim(*vid.Caption) != "" {
+		kind := "video"
+		if vid.GetGifPlayback() {
+			kind = "gif"
+		}
+		return *vid.Caption, kind, true, false, true
+	}
+	if doc := msg.GetDocumentMessage(); doc != nil && doc.Caption != nil && jsTrim(*doc.Caption) != "" {
+		return *doc.Caption, "other", true, false, true
+	}
+	if btn := msg.GetButtonsResponseMessage(); btn != nil {
+		if choice, ok := btn.Response.(*waE2E.ButtonsResponseMessage_SelectedDisplayText); ok {
+			return choice.SelectedDisplayText, "", false, true, true
+		}
+	}
+	if list := msg.GetListResponseMessage(); list != nil && list.Title != nil {
+		return *list.Title, "", false, true, true
+	}
+	if tmpl := msg.GetTemplateButtonReplyMessage(); tmpl != nil && tmpl.SelectedDisplayText != nil {
+		return *tmpl.SelectedDisplayText, "", false, true, true
+	}
+	if poll := msg.GetPollCreationMessage(); poll != nil && poll.Name != nil {
+		return *poll.Name, "", false, false, true
+	}
+	if poll := msg.GetPollCreationMessageV2(); poll != nil && poll.Name != nil {
+		return *poll.Name, "", false, false, true
+	}
+	if poll := msg.GetPollCreationMessageV3(); poll != nil && poll.Name != nil {
+		return *poll.Name, "", false, false, true
+	}
+	if event := msg.GetEventMessage(); event != nil && event.Name != nil {
+		return *event.Name, "", false, false, true
+	}
+	if vid := msg.GetVideoMessage(); vid != nil && vid.GetGifPlayback() {
+		return mediaPlaceholder("gif"), "gif", false, false, true
+	}
+	if msg.GetStickerMessage() != nil {
+		return mediaPlaceholder("sticker"), "sticker", false, false, true
+	}
+	if msg.GetAudioMessage() != nil {
+		return mediaPlaceholder("audio"), "audio", false, false, true
+	}
+	if msg.GetImageMessage() != nil {
+		return mediaPlaceholder("image"), "image", false, false, true
+	}
+	if msg.GetVideoMessage() != nil || msg.GetPtvMessage() != nil {
+		return mediaPlaceholder("video"), "video", false, false, true
+	}
+	if msg.GetDocumentMessage() != nil {
+		return mediaPlaceholder("other"), "other", false, false, true
+	}
+	if msg.GetContactMessage() != nil || msg.GetContactsArrayMessage() != nil ||
+		msg.GetLocationMessage() != nil || msg.GetLiveLocationMessage() != nil ||
+		msg.GetOrderMessage() != nil || msg.GetProductMessage() != nil {
+		return mediaPlaceholder("other"), "", false, false, true
+	}
+	return "", "", false, false, false
+}
+func messageContextInfo(msg *waE2E.Message) *waE2E.ContextInfo {
+	if msg == nil {
+		return nil
+	}
+	if ext := msg.GetExtendedTextMessage(); ext != nil {
+		return ext.GetContextInfo()
+	}
+	if img := msg.GetImageMessage(); img != nil {
+		return img.GetContextInfo()
+	}
+	if vid := msg.GetVideoMessage(); vid != nil {
+		return vid.GetContextInfo()
+	}
+	if doc := msg.GetDocumentMessage(); doc != nil {
+		return doc.GetContextInfo()
+	}
+	return nil
+}
 func (s *session) add(m *events.Message) {
 	i := m.Info
 	msg := m.Message
-	if !supported(i.Chat) || i.ID == "" || i.Timestamp.IsZero() || m.IsViewOnce ||
-		m.IsViewOnceV2 || m.IsViewOnceV2Extension || msg.GetImageMessage().GetViewOnce() ||
-		msg.GetVideoMessage().GetViewOnce() || msg.GetAudioMessage().GetViewOnce() ||
-		msg.GetPtvMessage().GetViewOnce() {
+	if !supported(i.Chat) || i.ID == "" || i.Timestamp.IsZero() {
 		return
 	}
 	sender := i.Sender.ToNonAD().String()
@@ -309,10 +503,6 @@ func (s *session) add(m *events.Message) {
 		s.alias(k, i.RecipientAlt.ToNonAD().String())
 	}
 	c := s.get(k)
-	previous, seen := c.messages[i.ID]
-	if seen && previous.id == "" {
-		return
-	}
 	day := i.Timestamp.In(s.zone).Format(time.DateOnly)
 	if day < s.from {
 		// Keep only the fact that the requested boundary was crossed.
@@ -322,37 +512,45 @@ func (s *session) add(m *events.Message) {
 		}
 		return
 	}
-	if !i.IsFromMe && i.PushName != "" {
-		s.names[s.key(sender)] = clean(i.PushName)
+	// Advance the history cursor for every in-range message before content
+	// filtering, mirroring Node's ingestBaileysMessage. Otherwise a batch of
+	// only view-once/unsupported items would leave on-demand paging stuck.
+	if c.oldest.ID == "" || i.Timestamp.Before(c.oldest.Timestamp) {
+		c.oldest = i
 	}
-	r := message{day: day, ts: i.Timestamp.Unix(), sequence: s.revision, sender: sender, mine: i.IsFromMe}
+	if ts := i.Timestamp.Unix(); ts > c.last {
+		c.last = ts
+	}
+	if m.IsViewOnce || m.IsViewOnceV2 || m.IsViewOnceV2Extension || msg.GetImageMessage().GetViewOnce() ||
+		msg.GetVideoMessage().GetViewOnce() || msg.GetAudioMessage().GetViewOnce() ||
+		msg.GetPtvMessage().GetViewOnce() {
+		return
+	}
+	body, kind, hasCaption, notAuthored, ok := messageContent(msg)
+	if !ok {
+		return
+	}
+	r := message{day: day, ts: i.Timestamp.Unix(), sequence: s.revision, sender: sender, mine: i.IsFromMe,
+		body: body, kind: kind, hasCaption: hasCaption, notAuthored: notAuthored}
 	var cp mediaCopy
 	var thumb []byte
 	var thumbMime string
 	var hash []byte
-	var contextInfo *waE2E.ContextInfo
-	switch {
-	case msg.GetVideoMessage() != nil:
+	switch kind {
+	case "gif":
 		v := msg.GetVideoMessage()
-		contextInfo = v.GetContextInfo()
-		r.kind = "video"
-		r.body = strings.ReplaceAll(strings.ReplaceAll(v.GetCaption(), "\n", " "), "\r", " ")
-		if v.GetGifPlayback() {
-			r.kind = "gif"
-			hash = v.GetFileSHA256()
-			if len(hash) == 0 {
-				if loc := first(v.GetDirectPath(), v.GetURL()); loc != "" {
-					sum := sha256.Sum256([]byte(loc))
-					hash = sum[:]
-				}
+		hash = v.GetFileSHA256()
+		if len(hash) == 0 {
+			if loc := first(v.GetDirectPath(), v.GetURL()); loc != "" {
+				sum := sha256.Sum256([]byte(loc))
+				hash = sum[:]
 			}
-			cp = mediaCopy{file: v, rawURL: v.GetURL(), info: i, mime: "video/mp4", size: v.GetFileLength(), ts: r.ts}
-			thumb = v.GetJPEGThumbnail()
-			thumbMime = "image/jpeg"
 		}
-	case msg.GetStickerMessage() != nil:
+		cp = mediaCopy{file: v, rawURL: v.GetURL(), info: i, mime: "video/mp4", size: v.GetFileLength(), ts: r.ts}
+		thumb = v.GetJPEGThumbnail()
+		thumbMime = "image/jpeg"
+	case "sticker":
 		v := msg.GetStickerMessage()
-		r.kind = "sticker"
 		hash = v.GetFileSHA256()
 		if len(hash) == 0 {
 			if loc := first(v.GetDirectPath(), v.GetURL()); loc != "" {
@@ -363,30 +561,13 @@ func (s *session) add(m *events.Message) {
 		cp = mediaCopy{file: v, rawURL: v.GetURL(), info: i, mime: "image/webp", size: v.GetFileLength(), ts: r.ts, isLottie: m.IsLottieSticker || v.GetIsLottie()}
 		thumb = v.GetPngThumbnail()
 		thumbMime = "image/png"
-	case msg.GetPtvMessage() != nil:
-		r.kind = "video"
-	case msg.GetAudioMessage() != nil:
-		r.kind = "audio"
-	case msg.GetImageMessage() != nil:
-		v := msg.GetImageMessage()
-		contextInfo = v.GetContextInfo()
-		r.kind = "image"
-		r.body = strings.ReplaceAll(strings.ReplaceAll(v.GetCaption(), "\n", " "), "\r", " ")
-	case msg.GetDocumentMessage() != nil:
-		contextInfo = msg.GetDocumentMessage().GetContextInfo()
-		r.kind = "other"
-		r.body = strings.ReplaceAll(strings.ReplaceAll(msg.GetDocumentMessage().GetCaption(), "\n", " "), "\r", " ")
-	case msg.GetContactMessage() != nil || msg.GetLocationMessage() != nil:
-		r.kind = "other"
-	default:
-		contextInfo = msg.GetExtendedTextMessage().GetContextInfo()
-		r.body = first(msg.GetConversation(), msg.GetExtendedTextMessage().GetText())
-		if r.body == "" {
-			return
-		}
-		r.body = strings.ReplaceAll(strings.ReplaceAll(r.body, "\n", " "), "\r", " ")
 	}
+	contextInfo := messageContextInfo(msg)
 	r.forwarded = contextInfo.GetIsForwarded() || contextInfo.GetForwardingScore() > 0
+	previous, seen := c.messages[i.ID]
+	if seen && previous.id == "" {
+		return
+	}
 	if len(hash) == 0 && len(thumb) > 0 {
 		sum := sha256.Sum256(thumb)
 		hash = sum[:]
@@ -396,19 +577,22 @@ func (s *session) add(m *events.Message) {
 		if seen && previous.id != r.id {
 			return
 		}
+	}
+	if !i.IsFromMe && i.PushName != "" {
+		if n := clean(i.PushName); n != "" {
+			s.setName(s.key(sender), n)
+		}
+	}
+	if len(hash) > 0 {
 		src := s.sources[r.id]
 		src.addCopy(cp, thumb, thumbMime)
-		s.sources[r.id] = src
+		s.storeSourceLocked(r.id, src)
 	}
 	// History and realtime events can supply complementary media metadata.
 	// Preserve the original sender, message and counts on a duplicate.
 	if seen {
 		return
 	}
-	if c.oldest.ID == "" || i.Timestamp.Before(c.oldest.Timestamp) {
-		c.oldest = i
-	}
-	c.last = max(c.last, r.ts)
 	c.messages[i.ID] = r
 	c.dirty = true
 	if s.since == "" || day < s.since {
@@ -417,7 +601,7 @@ func (s *session) add(m *events.Message) {
 	s.total++
 	s.revision++
 }
-func (s *session) label(k string) (string, string) {
+func (s *session) chatLabel(k string) (string, string) {
 	k = s.key(k)
 	j, _ := types.ParseJID(k)
 	phone := ""
@@ -431,11 +615,18 @@ func (s *session) label(k string) (string, string) {
 	if j.Server == types.GroupServer {
 		return first(name, "Grup "+suffix(j.User)), phone
 	}
-	label := first(s.saved[k], s.names[k], name, phone, "Kişi "+suffix(j.User))
-	if label == s.me {
+	return first(s.saved[k], s.names[k], name, phone, "Kişi "+suffix(j.User)), phone
+}
+func (s *session) senderLabel(k string) string {
+	k = s.key(k)
+	j, _ := types.ParseJID(k)
+	label, _ := s.chatLabel(k)
+	// Chat rows keep their plain title; only sender identities matching the
+	// linked user's own name get the "(kişi)" disambiguation suffix.
+	if j.Server != types.GroupServer && label == s.me {
 		label += " (kişi)"
 	}
-	return label, phone
+	return label
 }
 func suffix(x string) string { return x[max(0, len(x)-5):] }
 func (c *chat) reached(from string, z *time.Location) bool {
@@ -479,7 +670,11 @@ func (s *session) export(q command) obj {
 			continue
 		}
 		if q.SummaryOnly {
-			row["stats"] = summarizeSelected(selected, zone)
+			stats, err := summarizeSelectedChecked(selected, zone)
+			if err != nil {
+				return problem(err.Error())
+			}
+			row["stats"] = stats
 			topGifs, topStickers := s.reactionThumbs(selected)
 			if len(topGifs) > 0 {
 				row["topGifs"] = topGifs
@@ -492,17 +687,12 @@ func (s *session) export(q command) obj {
 		sortMessages(selected)
 		lines := make([]any, 0, n)
 		for _, r := range selected {
-			line := "[" + time.Unix(r.ts, 0).In(zone).Format("2006-01-02, 15:04:05") + "] " + r.sender + ": " + r.body
-			if r.kind == "" && !r.forwarded {
-				lines = append(lines, line)
-				continue
-			}
-			item := obj{"line": line, "authored": !r.forwarded}
+			line := "[" + time.Unix(r.ts, 0).In(zone).Format("2006-01-02, 15:04:05") + "] " + r.sender + ": " + sanitizeBodyForTxt(r.body)
+			item := obj{"line": line, "authored": !r.forwarded && !r.notAuthored}
 			if r.kind != "" {
-				if r.body == "" {
-					item["line"] = line + "<Medya dahil edilmedi>"
-				}
-				item["media"] = obj{"kind": r.kind, "id": r.id, "hasCaption": r.body != ""}
+				item["media"] = obj{"kind": r.kind, "id": r.id, "hasCaption": r.hasCaption}
+			} else {
+				item["media"] = nil
 			}
 			lines = append(lines, item)
 		}
@@ -522,35 +712,64 @@ func (s *session) selectChat(q command, id, me string, seen map[string]bool) (ob
 		return nil, nil, 0
 	}
 	seen[key] = true
-	label, phone := s.label(key)
+	chatName, phone := s.chatLabel(key)
+	if c.labelCache == "" {
+		c.labelCache = chatName
+	} else if c.labelCache != chatName {
+		c.labelCache = chatName
+		c.avatarVersion++
+	}
 	group := strings.HasSuffix(key, "@g.us")
-	row := obj{"jid": key, "label": label, "sender": label, "phone": phone, "isGroup": group, "saved": s.saved[key] != "", "lastTs": c.last, "avatarVersion": 0}
+	senderName := chatName
+	if !group {
+		senderName = s.senderLabel(key)
+	}
+	row := obj{"jid": key, "label": chatName, "sender": senderName, "phone": phone, "isGroup": group, "saved": s.saved[key] != "", "lastTs": c.last, "avatarVersion": c.avatarVersion}
 	row["lid"] = s.lids[key]
 
 	if q.Action == "chats" {
 		var n int
+		var latest int64
 		if !c.dirty && c.rangeFrom == q.From && c.rangeTo == q.To {
 			n = c.rangeCount
+			latest = c.rangeLast
 		} else {
 			for _, r := range c.messages {
 				if r.day >= q.From && r.day <= q.To {
 					n++
+					if r.ts > latest {
+						latest = r.ts
+					}
 				}
 			}
 			c.rangeFrom = q.From
 			c.rangeTo = q.To
 			c.rangeCount = n
+			c.rangeLast = latest
 			c.dirty = false
 		}
-
+		lastTs := latest
+		if lastTs == 0 {
+			lastTs = c.last
+		}
+		row["lastTs"] = lastTs
 		row["totalSynced"] = len(c.messages)
 		row["inRangeCount"] = n
 		reached := c.reached(q.From, s.zone)
 		row["reachedStart"] = reached
 		row["needsOlder"] = !reached && c.oldest.ID != ""
 		row["needsReconnect"] = !reached && c.oldest.ID == ""
-		if c.oldest.ID != "" {
-			row["earliestSynced"] = c.oldest.Timestamp.In(s.zone).Format(time.DateOnly)
+		earliest := ""
+		for _, r := range c.messages {
+			if earliest == "" || r.day < earliest {
+				earliest = r.day
+			}
+		}
+		if earliest == "" && c.oldest.ID != "" {
+			earliest = c.oldest.Timestamp.In(s.zone).Format(time.DateOnly)
+		}
+		if earliest != "" {
+			row["earliestSynced"] = earliest
 		}
 		return row, nil, n
 	}
@@ -568,11 +787,11 @@ func (s *session) selectChat(q command, id, me string, seen map[string]bool) (ob
 		case r.mine:
 			r.sender = me
 		case !group:
-			r.sender = label
+			r.sender = senderName
 		default:
 			sender, ok := senders[r.sender]
 			if !ok {
-				sender, _ = s.label(r.sender)
+				sender = s.senderLabel(r.sender)
 				senders[r.sender] = sender
 			}
 			r.sender = sender
@@ -620,7 +839,7 @@ func (s *session) reactionThumbs(selected []message) ([]obj, []obj) {
 			s.Lock()
 			src, ok := s.sources[it.id]
 			s.Unlock()
-			if !ok || len(src.thumb) == 0 || len(src.thumb) > 64*1024 {
+			if !ok || len(src.thumb) == 0 || len(src.thumb) > maxReactionThumb {
 				continue
 			}
 			mime := detectReactionMime(src.thumb, src.thumbMime)

@@ -57,7 +57,8 @@ function createGoygoy() {
     if(!clean) return false;
     if(clean.includes('?')) return true;
     if(clean.length>220) return false;
-    return trCliticQ.test(clean) || trStartQ.test(clean) || trPhraseQ.test(clean);
+    const low=clean.normalize('NFC').replace(/’/g,"'").toLocaleLowerCase('tr');
+    return trCliticQ.test(low) || trStartQ.test(low) || trPhraseQ.test(low);
   }
   function countWords(s,day,authored=true){
     let count=0;
@@ -350,7 +351,9 @@ function createGoygoy() {
       const body=(from[2]||'').replace(editSuffix,'');
       lastAuthored=entry.authored!==false&&!exportNote.test(body.trim());
       const media=entry.media;
-      const mediaKind=media?.kind||classifyMedia(body);
+      // Structured bridge/Android records carry media:null for plain text, so a
+      // message that only says "GIF" or "video" is not mistaken for an attachment.
+      const mediaKind=media?.kind||(media===null?null:classifyMedia(body));
       if(mediaKind){
         const filename=!media&&(mediaKind==='gif'||mediaKind==='sticker')?attachment(body):null;
         if(media?.id)inc(dayRec.mediaIds??=new Map(),media.id);

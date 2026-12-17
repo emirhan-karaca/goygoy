@@ -1,5 +1,6 @@
 'use strict';
-let records=[],busy=false,listVersion=0,customRangeOn=false;
+let records=[],busy=false,listVersion=0,customRangeOn=false,recordsRev=0,coverageCache=null;
+let undoSnapshot=null,undoTimer=null;
 const nextPaint=()=>new Promise(r=>setTimeout(r,16));
 let parseWorker=null,workerFailed=false,workerReqId=0;
 const workerPending=new Map();
@@ -17,6 +18,7 @@ function getParseWorker(){
        const {id,entry,order,mode}=e.data;
        try{
          const result=mode==='rows'?await Goygoy.rowsFromEntry(entry,order):await Goygoy.parseEntry(entry,order);
+         if(mode==='rows'&&e.data.tokens)result.tokens=result.rows.map(row=>Goygoy.searchTokens(row.b));
          self.postMessage({id,ok:true,...result});
        }catch(err){
          self.postMessage({id,ok:false,error:err instanceof RangeError?'Dosya biçimi geçersiz.':(err.message||'Okunamadı.')});
@@ -61,12 +63,19 @@ async function parseEntryAsync(entry,order){
  }
  return Goygoy.parseEntry(entry,order);
 }
-async function rowsEntryAsync(entry,order){
+async function rowsEntryAsync(entry,order,withTokens=false){
  if(getParseWorker()){
-   try{return await runWorkerJob({entry,order,mode:'rows'});}
+   try{return await runWorkerJob({entry,order,mode:'rows',tokens:withTokens});}
    catch(e){if(e.message!=='__WORKER_FALLBACK__')throw e;}
  }
- return Goygoy.rowsFromEntry(entry,order);
+ const result=await Goygoy.rowsFromEntry(entry,order);
+ if(!withTokens)return result;
+ const tokens=[];
+ for(let i=0;i<result.rows.length;i++){
+   tokens.push(Goygoy.searchTokens(result.rows[i].b));
+   if(i%2000===1999)await nextPaint();
+ }
+ return {...result,tokens};
 }
 async function isDuplicate(entry,checksum){
  // Compare the actual bytes if both length and checksum match.
@@ -86,6 +95,48 @@ function thisYearRange(){
  return {from:y+'-01-01',to:localIsoToday()};
 }
 function warn(msg){$('alerts').textContent=msg}
+function touchRecords(){recordsRev++;coverageCache=null}
+function showProblems(problems=[]){
+ const box=$('problems');
+ const list=[...new Set((problems||[]).filter(Boolean))];
+ if(!list.length){box.hidden=true;box.replaceChildren();return}
+ const head=document.createElement('b');
+ head.textContent=list.length===1?'Dosya eklenemedi':'Bazı dosyalar eklenemedi';
+ const ul=document.createElement('ul');
+ for(const item of list){const li=document.createElement('li');li.textContent=item;ul.append(li)}
+ const close=document.createElement('button');
+ close.type='button';close.className='problems-close';close.textContent='Kapat';close.setAttribute('aria-label','Uyarıları kapat');
+ close.onclick=()=>showProblems([]);
+ box.replaceChildren(head,ul,close);
+ box.hidden=false;
+}
+function hideUndo(){
+ if(undoTimer){clearTimeout(undoTimer);undoTimer=null}
+ undoSnapshot=null;
+ const toast=$('toast');if(!toast)return;
+ toast.hidden=true;
+ const action=$('toast-action');if(action){action.hidden=true;action.onclick=null}
+}
+function librarySnapshot(){
+ return {records,customRangeOn,from:$('date-from').value,to:$('date-to').value,year:$('year').value,sender:$('sender').value,listVersion,order:$('order').value};
+}
+function restoreLibrary(snap){
+ records=snap.records;customRangeOn=snap.customRangeOn;listVersion=snap.listVersion;touchRecords();
+ renderSetup();
+ $('order').value=snap.order;$('year').value=snap.year;$('date-from').value=snap.from;$('date-to').value=snap.to;
+ syncRangeUi();renderSenders(snap.sender);
+}
+function showUndo(message,snapshot){
+ hideUndo();
+ undoSnapshot=snapshot;
+ $('toast-text').textContent=message;
+ const action=$('toast-action');
+ action.hidden=false;action.textContent='Geri al';
+ action.onclick=()=>{const snap=undoSnapshot;hideUndo();if(snap)restoreLibrary(snap)};
+ $('toast').hidden=false;
+ undoTimer=setTimeout(hideUndo,8000);
+ undoTimer?.unref?.();
+}
 function setImportTab(mode){
  const isWa=mode==='wa';
  $('tab-files').setAttribute('aria-pressed',String(!isWa));
@@ -119,6 +170,7 @@ function syncRangeUi(){
 }
 async function addFiles(files) {
  if(busy||files.length===0)return;
+ hideUndo();showProblems([]);
  const problems=[];
  lockControls(true);
  try{
@@ -130,9 +182,10 @@ async function addFiles(files) {
        for await(const entry of Goygoy.fileEntries(file)){
          try{
            const {stats,checksum}=await parseEntryAsync(entry,$('order').value);
-           if(await isDuplicate(entry,checksum)){problems.push('Aynı dosya sadece bir kez sayıldı.');continue}
+           if(await isDuplicate(entry,checksum)){problems.push(entry.label+' · Aynı dosya zaten ekli.');continue}
            const title=entry.label==='Sohbet'?'Sohbet '+(++listVersion):entry.label;
            records.push({label:title,entry,checksum,source:'file',...stats});
+           touchRecords();
            if(records.length%10===0){
              warn(fmt(records.length)+' sohbet okundu…');
              await nextPaint();
@@ -142,11 +195,12 @@ async function addFiles(files) {
      }catch(e){problems.push(file.name+' · '+(e instanceof RangeError?'Dosya biçimi geçersiz.':e.message))}
    }
  }finally{
-   lockControls(false);renderSetup();warn([...new Set(problems)].slice(0,3).join(' '));
+   lockControls(false);renderSetup();warn('');showProblems(problems);
  }
 }
 async function ingestBridgeChats(payload){
  if(busy||!payload||!Array.isArray(payload.chats)||!payload.chats.length)return {added:0,problems:['Aktarılacak sohbet bulunamadı.']};
+ hideUndo();showProblems([]);
  const problems=[];
  let added=0;
  lockControls(true);
@@ -169,7 +223,7 @@ async function ingestBridgeChats(payload){
        added++;
      }catch(e){problems.push((item.label||'Sohbet')+' · '+e.message)}
    }
-   if(added)records=pending;
+   if(added){records=pending;touchRecords();}
    if(added&&payload.from&&payload.to){
      customRangeOn=true;
      $('date-from').value=payload.from;
@@ -179,7 +233,7 @@ async function ingestBridgeChats(payload){
    lockControls(false);
    renderSetup(added?payload.preferredSender||null:null);
    if(added){setImportTab('files');$('analyze').hidden=false;}
-   warn([...new Set(problems)].slice(0,3).join(' '));
+   warn('');showProblems(problems);
  }
  return {added,problems};
 }
@@ -188,14 +242,21 @@ $('drop').onclick=()=>$('files').click();
 $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('hot')};
 $('drop').ondragleave=()=>$('drop').classList.remove('hot');
 $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('hot');addFiles(Array.from(e.dataTransfer.files))};
-$('clear').onclick=()=>{if(!busy){records=[];warn('');renderSetup()}};
+$('clear').onclick=()=>{
+ if(busy||!records.length)return;
+ hideUndo();showProblems([]);
+ const snapshot=librarySnapshot(),count=records.length;
+ records=[];touchRecords();warn('');renderSetup();
+ showUndo(count+' sohbet kaldırıldı.',snapshot);
+};
 $('order').onchange=async()=>{
  if(busy||!records.length)return;
+ hideUndo();
  lockControls(true);warn('Tarihler okunuyor…');await nextPaint();
  try{
    const changed=[];
    for(const c of records)changed.push(c.entry?{...c,...(await parseEntryAsync(c.entry,$('order').value)).stats}:c);
-   records=changed;warn('');
+   records=changed;touchRecords();warn('');
  }catch{
    warn('Bu biçimle bazı dosyalar okunamadı. Tarih biçimi otomatik olarak ayarlandı.');
    $('order').value='auto';
@@ -204,7 +265,7 @@ $('order').onchange=async()=>{
      try{recovered.push(c.entry?{...c,...(await parseEntryAsync(c.entry,'auto')).stats}:c);}
      catch{recovered.push(c);}
    }
-   records=recovered;
+   records=recovered;touchRecords();
  }
  lockControls(false);renderSetup();
 };
@@ -258,8 +319,14 @@ function renderSetup(preferredSender=null){
    const div=document.createElement('div');div.className='item';
    const text=document.createElement('span');text.textContent=rec.label;text.title=rec.label;
    const count=document.createElement('small');count.textContent=(rec.source==='wa'?'WA · ':'')+fmt(rec.total)+' mesaj';
-   const btn=document.createElement('button');btn.className='round';btn.setAttribute('aria-label',rec.label+' dosyasını çıkar');btn.innerHTML=icon('close');
-   btn.onclick=()=>{records=records.filter(c=>c!==rec);warn('');renderSetup()};
+   const btn=document.createElement('button');btn.type='button';btn.className='round';btn.setAttribute('aria-label',rec.label+' dosyasını çıkar');btn.innerHTML=icon('close');
+   btn.onclick=()=>{
+     if(busy)return;
+     hideUndo();showProblems([]);
+     const snapshot=librarySnapshot();
+     records=records.filter(c=>c!==rec);touchRecords();warn('');renderSetup();
+     showUndo(rec.label+' kaldırıldı.',snapshot);
+   };
    div.append(text,count,btn);$('filelist').append(div);
  }
  $('year').replaceChildren(...[...years].sort((a,b)=>b-a).map(y=>new Option(y,y)));
@@ -275,7 +342,14 @@ function renderSenders(preferredSender=null){
  if(byName.has(old))$('sender').value=old;
  displayCoverage();
 }
-function current(){return Goygoy.summarize(records,activeTarget(),$('sender').value||null)}
+function current(){
+ const target=activeTarget(),sender=$('sender').value||'';
+ const key=recordsRev+'|'+sender+'|'+(typeof target==='object'?JSON.stringify(target):String(target));
+ if(coverageCache&&coverageCache.key===key)return coverageCache.a;
+ const a=Goygoy.summarize(records,target,sender||null);
+ coverageCache={key,a};
+ return a;
+}
 function displayCoverage(){
  if(!records.length){$('coverage').textContent='';syncResumeShortcut(null);return}
  if(customRangeOn&&!$('date-from').value&&!$('date-to').value){
@@ -395,7 +469,7 @@ function openArchive(){
  archiveSource=live&&!hasFiles?'live':'files';
  resetArchive();
  syncArchiveScope(hasFiles,live);
- openDialog('archive');
+ openDialog('archive',true);
  setArchiveState('idle');setArchiveCount('Aramaya hazır');
  renderArchiveResults();
  const gen=archiveGen;
@@ -419,11 +493,11 @@ async function prepareFileIndex(gen){
    if(gen!==archiveGen)return;
    if(archiveSource==='files')setArchiveCount('Sohbetler hazırlanıyor… '+(k+1)+' / '+fmt(files.length));
    const rec=files[k];
-   let rows=[];
-   try{const data=await rowsEntryAsync(rec.entry,order);rows=data.rows||[];}catch{rows=[];}
+   let rows=[],tokens=null;
+   try{const data=await rowsEntryAsync(rec.entry,order,true);rows=data.rows||[];tokens=data.tokens||null;}catch{rows=[];}
    if(gen!==archiveGen)return;
    for(const row of rows)senderSet.add(row.s);
-   built.push({label:rec.label||'Sohbet',rows});
+   built.push({label:rec.label||'Sohbet',rows,tokens});
   }
   if(gen!==archiveGen)return;
   archiveIndex=built;
@@ -486,12 +560,13 @@ async function runArchiveSearch(append=false){
    const matches=[];
    let ord=0;
    for(const chat of archiveIndex){
-    for(const row of chat.rows){
-     const order=ord++;
+    const rows=chat.rows,tokens=chat.tokens;
+    for(let ri=0;ri<rows.length;ri++){
+     const row=rows[ri],order=ord++;
      if(fromDay!==null&&row.d<fromDay)continue;
      if(toDay!==null&&row.d>toDay)continue;
      if(sender&&row.s!==sender)continue;
-     if(!Goygoy.matchSearchTokens(Goygoy.searchTokens(row.b),parsed))continue;
+     if(!Goygoy.matchSearchTokens(tokens?.[ri]||Goygoy.searchTokens(row.b),parsed))continue;
      matches.push({row,chat:chat.label,ord:order});
     }
    }
@@ -574,4 +649,5 @@ function archiveDisconnected(){
    if(files)setArchiveSource('files');else $('archive').close();
  }else syncArchiveScope(files,false);
 }
-window.GoygoyBridge={rememberAvatar,ingestChats:ingestBridgeChats,setImportTab,openImports:mode=>{openDialog('imports');if(mode)setImportTab(mode);},thisYearRange,format:fmt,summarizeChatByRef,archiveDisconnected};
+$('imports').addEventListener('close',()=>{hideUndo();});
+window.GoygoyBridge={rememberAvatar,ingestChats:ingestBridgeChats,setImportTab,openImports:mode=>{openDialog('imports');if(mode)setImportTab(mode);},thisYearRange,format:fmt,summarizeChatByRef,archiveDisconnected,hasFileRecords:()=>records.some(r=>r.source==='file'&&r.entry)};

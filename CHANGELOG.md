@@ -2,6 +2,20 @@
 
 Bu proje [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler. Sürüm notları ve indirilebilir dosyalar [GitHub sürümlerinde](https://github.com/emirhan-karaca/goygoy/releases) yer alır.
 
+## [1.3.2] — 2026-12-17
+
+### Düzeltmeler
+
+- **Küçük ekran düzeni:** Hikâye oynatıcısı 320×568 gibi kısa ekranlarda son posterdeki “Detayları gör” ve “Kendi özetini oluştur” düğmelerini, ikili hikâye düğmelerini ve ilk kartın alt satırını kırpmıyor; kart genişliği kullanılabilir yüksekliğe göre ölçekleniyor. Arşiv arama penceresi kısa ve yatay ekranlarda sonuç listesini, “Daha fazla sonuç” düğmesini ve gizlilik notunu görünür tutuyor; kompakt başlık düzeni eklendi. Android’de 320 px başlıkta logo ile “Ara” çakışması ve “Nasıl çalışır?” satır kırılması giderildi; çentik/durum çubuğu güvenli alanları diyaloglara ve yatay hikâyeye uygulandı.
+- **Erişilebilirlik ve klavye:** Hikâyede son karta geçerken odak düğmeden kopmuyor; klavye odağı oynatıcıya girdiğinde otomatik ilerleme duraklıyor. Zaman çizelgesi tek sekme durağına indirildi (ok tuşlarıyla gezinme), 20 px etkin yükseklik kazandı ve dokunmatikte yanlışlıkla tıklanmaya karşı devre dışı bırakılıp büyük ileri/geri düğmelerine bırakıldı. Rapor grafiği tek sekme duraklı, ok tuşlarıyla gezilebilir ve dokunmatikte tüm grafik alanından en yakın sütunu seçebiliyor. Isı haritası kartına ekran okuyucular için tablo alternatifi eklendi; tema düğmeleri, rapor başlığı, grafik görünüm düğmeleri ve arşiv örnekleri gibi küçük hedeflerin dokunma alanları büyütüldü. Mobil form alanları iOS’ta otomatik yakınlaştırmayı önlemek için 16 px yapıldı.
+- **Güvenli geri alma ve onaylar:** Sohbet kaldırma ve “Tümünü temizle” işlemleri 8 saniyelik “Geri al” bildirimi sunuyor. “Bağlantıyı kes” ve WhatsApp aktarımının mevcut dosya sohbetlerinin yerine geçmesi artık onay penceresi istiyor. İçe aktarma sorunları ilk üçle sınırlanan bitişik metin yerine kapatılabilir, dosya bazlı bir listede gösteriliyor.
+- **Bağlam koruma:** Arşiv araması artık raporun, bağlı cihaz seçicisinin veya sohbet ekleme ekranının üzerine katmanlanıyor; kapatıldığında odak aramayı açan düğmeye dönüyor ve alttaki ekran kaybolmuyor.
+- **Arama ve performans:** Çevrimdışı arşiv araması katlanmış kelime dizinini işçi içinde bir kez hazırlayıp sorgularda yeniden kullanıyor (60 bin satırlık ölçümde sorgu ~650 ms’den ~10 ms’ye indi); Node köprüsü de mesaj başına token önbelleği tutuyor. Sohbet ekleme ekranındaki özet her filtre değişiminde yeniden hesaplanmıyor. Çok büyük dosyalarda arama sırasında ana iş parçacığı bloklanmıyor.
+- **Türkçe ve platform tutarlılığı:** Büyük harfli Türkçe sorular (`TAMAM Mİ`, `NASILSIN`, `SEN MİSİN`) artık JS’de de soru sayılıyor ve Android ile aynı sonucu veriyor. Düz metin olarak yazılan `GIF`, `video`, `fotoğraf` gibi mesajlar köprüde ve Android’de medya sayılmıyor. Android bağlı cihazda anket, etkinlik, buton/lista yanıtı, canlı konum, kartvizit, sipariş gibi mesaj türleri sayılıyor; eski mesaj isteği view-once/desteklenmeyen paketlerde takılmıyor; arşiv aramasında medya yer tutucuları bulunuyor; sohbet listesi seçilen aralıktaki en son tarihi gösteriyor; çok satırlı mesajlar, sistem notları ve 4.000+ gönderen sınırı JS ile eşleşiyor.
+- **Güvenlik ve bellek:** Android medya indirmesi göndericinin bildirdiği dosya boyutuna güvenmek yerine indirme sırasında 16 MiB bayt sınırı uyguluyor; paylaşılan TXT 40 MiB, ZIP 256 MiB akış sınırıyla WebView’a aktarılmadan önce denetleniyor. Köprü `/wa-bridge.js` yanıtı yalnızca yerel sayfa origin’ine token veriyor ve çapraz site script isteklerini reddediyor; Node arama sayfalama uç noktası aralık dışı `offset` değerini toplamla sınırlıyor. Medya kaynak önbellekleri ve küçük resim boyutları sınırlandı.
+- **PNG dışa aktarma:** Uzun sohbet adı, ifade ve alt başlıklar kart PNG’sinde sessizce kırpılmıyor; punto küçültülerek sığdırılıyor, gerekiyorsa üç noktayla kısaltılıyor. “Ay ay 1 numaran” kartında iki satırlık alt başlıkta ay ızgarası lejantla çakışmıyor.
+- **Altyapı:** `npm run verify-release` sürüm, CHANGELOG, README ve çevrimdışı paket tutarlılığını sürüm öncesinde denetliyor; CI Android Go işi Node kurup `go test -race` ve zorunlu JS↔Go eşdeğerlik denetimi çalıştırıyor. Hikâye ve arşivdeki hareket azaltma, odak halkaları, gölge/geçiş ve tipografi ayrıntıları iyileştirildi.
+
 ## [1.3.1] — 2026-12-17
 
 ### Düzeltmeler
@@ -46,6 +60,7 @@ Bu proje [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler
 - Android APK’sı yerel geliştirme anahtarıyla imzalanmış bir önizlemedir; mağaza dağıtımı için hazırlanmadı. Paket, içerdiği `libsignal` nedeniyle GPLv3 koşullarıyla dağıtılır; kaynak paketi her sürümle birlikte yayımlanır.
 - Kullanılabilir geçmiş, profil fotoğrafları ve medya WhatsApp’ın sağladığı içerikle sınırlıdır.
 
+[1.3.2]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.2
 [1.3.1]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.1
 [1.3.0]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.0
 [1.2.0]: https://github.com/emirhan-karaca/goygoy/releases/tag/v1.2.0

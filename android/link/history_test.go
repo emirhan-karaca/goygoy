@@ -77,7 +77,10 @@ func TestLinkedHistory(t *testing.T) {
 	q.Action = "import"
 	q.ChatIds = []string{lid, pn}
 	lines := s.export(q)["chats"].([]obj)[0]["lines"].([]any)
-	if len(lines) != 2 || !strings.HasPrefix(lines[0].(string), "[2026-01-01, 00:00:00] Annem:") || strings.Contains(lines[0].(string), "\n") || !strings.Contains(lines[1].(string), "] Ben:") {
+	first := lines[0].(obj)
+	second := lines[1].(obj)
+	if len(lines) != 2 || !strings.HasPrefix(first["line"].(string), "[2026-01-01, 00:00:00] Annem: selam\n> [2026-01-01, 12:00:00] Test: sahte") ||
+		first["authored"] != true || first["media"] != nil || !strings.Contains(second["line"].(string), "] Ben:") {
 		t.Fatal(lines)
 	}
 }
@@ -283,15 +286,16 @@ func TestConcurrentGroupExportSnapshot(t *testing.T) {
 			continue
 		}
 		lines := rows[0]["lines"].([]any)
-		_, name, ok := strings.Cut(lines[1].(string), "] ")
+		_, name, ok := strings.Cut(lines[1].(obj)["line"].(string), "] ")
 		if !ok || (name != "Ece: merhaba" && name != "Deniz: merhaba") {
 			t.Fatal("missing group contact name")
 		}
-		for i, line := range lines {
-			if i%2 == 1 && !strings.HasSuffix(line.(string), "] "+name) {
+		for i, item := range lines {
+			line := item.(obj)["line"].(string)
+			if i%2 == 1 && !strings.HasSuffix(line, "] "+name) {
 				t.Fatal("contact name changed mid-export")
 			}
-			if i%2 == 0 && !strings.Contains(line.(string), "] Ben: ") {
+			if i%2 == 0 && !strings.Contains(line, "] Ben: ") {
 				t.Fatal("wrong author for outgoing message")
 			}
 		}
@@ -303,10 +307,7 @@ func TestConcurrentGroupExportSnapshot(t *testing.T) {
 }
 
 func TestGoSummaryMatchesJsEngine(t *testing.T) {
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not installed")
-	}
+	nodeBin := requireNode(t)
 	s := testSession(t)
 	s.me = "Mustafa"
 	ece := types.NewJID("905551112233", types.DefaultUserServer)

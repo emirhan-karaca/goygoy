@@ -50,6 +50,7 @@ type session struct {
 	status, code, problem, from, since, phase, me string
 	fromUnix                                      int64
 	revision, progress, chunks, total             int
+	mediaSeq                                      uint64
 	histPending                                   int
 	last, connected, codeAt                       time.Time
 	chats                                         map[string]*chat

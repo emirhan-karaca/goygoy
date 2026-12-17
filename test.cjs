@@ -661,3 +661,24 @@ test('self and duo award cards work from real parser metrics, including group MV
  assert.doesNotMatch(groupMasked,/"winner":"[ABC]"|"name":"[ABC]"|kahve|geceler/);
  assert.match(groupMasked,/Katılımcı #3/);
 });
+
+test('uppercase Turkish questions and explicit text metadata stay consistent',()=>{
+ const lines=['15.03.26 13:00 - A: TAMAM Mİ','15.03.26 13:01 - B: NASILSIN','15.03.26 13:02 - A: SEN MİSİN','15.03.26 13:03 - B: MÜSAİT MİSİN','15.03.26 13:04 - A: tamam mı'];
+ const sum=G.summarize([G.parse(lines.join('\n'))],2026,null);
+ assert.equal(sum.style.questionCount,5);
+ assert.equal(sum.style.questionPct,100);
+ // Explicit media:null records (Node bridge / Android lines) are plain text even
+ // when the body only says "GIF" or "video".
+ const chat=G.parseMessages([
+  {line:'[2026-02-14, 14:00:00] A: GIF',media:null},
+  {line:'[2026-02-14, 14:01:00] A: video',media:null},
+  {line:'[2026-02-14, 14:02:00] A: fotoğraf',media:null},
+  {line:'[2026-02-14, 14:03:00] A: merhaba',media:null}
+ ]);
+ const clean=G.summarize([chat],2026,null);
+ assert.deepEqual(clean.style.mediaKinds,{gif:0,sticker:0,audio:0,image:0,video:0,other:0});
+ assert.equal(clean.style.textMsgs,4);
+ assert.ok(clean.style.topWords.some(([word])=>word==='gıf'));
+ // Without bridge metadata TXT placeholders keep working.
+ assert.equal(G.parse('14.02.26 14:00 - A: <Medya dahil edilmedi>').total,1);
+});

@@ -21,7 +21,7 @@ Android 8.0 ve üzeri, ARM64 ve güncel Android System WebView gerekir. Önizlem
 
 ## Dosyadan çevrimdışı aktarım
 
-WhatsApp’ta bir sohbet açıp **⋮ → Diğer → Sohbeti dışa aktar** yolunu izle. Paylaşım listesinden Goygoy’u seç. Goygoy’da **Dosya yükle** ile birden çok TXT veya ZIP de açabilirsin. Ayrı gönderilen medya dosyaları atlanır. GIF ve çıkartma analizinde medya içeren ZIP kullan. Aynı sohbetin iki kopyasını ekleme.
+WhatsApp’ta bir sohbet açıp **⋮ → Diğer → Sohbeti dışa aktar** yolunu izle. Paylaşım listesinden Goygoy’u seç. Goygoy’a paylaşılan TXT en fazla 40 MiB, ZIP en fazla 256 MiB olabilir; daha büyük paylaşımlar reddedilir. Goygoy’da **Dosya yükle** ile birden çok TXT veya ZIP de açabilirsin. Ayrı gönderilen medya dosyaları atlanır. GIF ve çıkartma analizinde medya içeren ZIP kullan. Aynı sohbetin iki kopyasını ekleme.
 
 ## Veri ve kapsam
 

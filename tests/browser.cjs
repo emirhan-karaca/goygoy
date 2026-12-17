@@ -449,3 +449,236 @@ test('new word and award cards render, export PNG and never leak masked content'
   assert.match(await p.textContent('#archive-results'), /Henüz aranacak sohbet yok/);
   await p.keyboard.press('Escape');
 });
+
+test('short screens keep archive and story poster actions reachable with keyboard focus intact', async t => {
+  const p = await open(t, offlineURL, { width: 320, height: 568 });
+  await p.click('#start');
+  const bulk = Array.from({ length: 45 }, (_, i) => `[05.05.2026, 10:${String(i).padStart(2, '0')}:00] Can: Toplantı notu ${i}`).join('\n');
+  await p.setInputFiles('#files', { name: 'Ekip.txt', mimeType: 'text/plain', buffer: Buffer.from(bulk) });
+  await p.waitForFunction(() => document.querySelector('#filelist').children.length === 1);
+  await p.click('#setup-search');
+  await p.waitForFunction(() => document.querySelectorAll('#archive-sender option').length >= 2 && document.getElementById('archive').dataset.state !== 'loading');
+  await p.fill('#archive-query', 'toplantı');
+  await p.waitForFunction(() => document.querySelectorAll('#archive-results .archive-hit').length === 40 && !document.getElementById('archive-more').hidden);
+  const archiveLayout = await p.evaluate(() => {
+    const dialog = document.getElementById('archive').getBoundingClientRect();
+    const results = document.getElementById('archive-results').getBoundingClientRect();
+    const more = document.getElementById('archive-more').getBoundingClientRect();
+    const cross = document.querySelector('#archive .cross').getBoundingClientRect();
+    const query = document.getElementById('archive-query').getBoundingClientRect();
+    const heading = document.querySelector('#archive h2').getBoundingClientRect();
+    const hit = document.elementFromPoint(more.left + more.width / 2, more.top + more.height / 2);
+    return {
+      resultsH: results.height,
+      moreInView: more.top >= 0 && more.bottom <= innerHeight,
+      moreHit: hit?.id || hit?.tagName,
+      fontSize: getComputedStyle(document.getElementById('archive-from')).fontSize,
+      crossQueryGap: query.top - cross.bottom,
+      headingCrossGap: cross.left - heading.right,
+      dialogBottom: dialog.bottom
+    };
+  });
+  assert.ok(archiveLayout.resultsH >= 100, JSON.stringify(archiveLayout));
+  assert.ok(archiveLayout.crossQueryGap >= 0, JSON.stringify(archiveLayout));
+  assert.ok(archiveLayout.headingCrossGap >= 0, JSON.stringify(archiveLayout));
+  assert.equal(archiveLayout.moreInView, true);
+  assert.equal(archiveLayout.moreHit, 'archive-more');
+  assert.equal(archiveLayout.fontSize, '16px');
+  await p.click('#archive-more');
+  await p.waitForFunction(() => document.querySelectorAll('#archive-results .archive-hit').length === 45);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('archive').open);
+  // Archive opened from setup layers over it and returns focus to its trigger.
+  assert.equal(await p.evaluate(() => document.getElementById('imports').open), true);
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'setup-search');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('imports').open);
+  await p.click('#demo');
+  await p.waitForSelector('#live .card');
+  const timeline = await p.locator('#timeline button').evaluateAll(nodes => nodes.map(n => ({ tab: n.tabIndex })));
+  assert.equal(timeline.length, 23);
+  assert.equal(timeline.filter(x => x.tab === 0).length, 1);
+  await p.locator('#timeline button').nth(21).click();
+  await p.focus('#next');
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(() => !document.getElementById('save').hidden);
+  const finalState = await p.evaluate(() => {
+    const inside = id => { const r = document.getElementById(id).getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1; };
+    return { active: document.activeElement.id, inDialog: document.getElementById('story').contains(document.activeElement), download: inside('download'), details: inside('details-final'), other: inside('other') };
+  });
+  assert.deepEqual(finalState, { active: 'download', inDialog: true, download: true, details: true, other: true });
+  await p.keyboard.press('ArrowLeft');
+  await p.waitForFunction(() => document.getElementById('save').hidden);
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'pause-btn');
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll('#timeline button')].findIndex(b => b.getAttribute('aria-current') === 'true')), 21);
+  await p.focus('#timeline button[tabindex="0"]');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(120);
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll('#timeline button')].findIndex(b => b.getAttribute('aria-current') === 'true')), 22);
+  assert.equal(await p.evaluate(() => document.activeElement === document.querySelector('#timeline button[tabindex="0"]')), true);
+});
+
+test('keyboard focus pauses story autoplay and report chart is a single roving tab stop', async t => {
+  const p = await open(t, offlineURL, { motion: true });
+  await p.click('#demo');
+  await p.waitForSelector('#live .card');
+  await p.waitForTimeout(350);
+  assert.equal(await p.getAttribute('#pause-btn', 'aria-label'), 'Duraklat');
+  await p.keyboard.press('Tab');
+  await p.waitForTimeout(250);
+  assert.equal(await p.getAttribute('#pause-btn', 'aria-label'), 'Devam et');
+  // Resuming with the mouse works and tabbing again pauses.
+  await p.click('#pause-btn');
+  await p.waitForTimeout(150);
+  assert.equal(await p.getAttribute('#pause-btn', 'aria-label'), 'Duraklat');
+  await p.keyboard.press('Tab');
+  await p.waitForTimeout(250);
+  assert.equal(await p.getAttribute('#pause-btn', 'aria-label'), 'Devam et');
+  await p.locator('#timeline button[title="Haftanın ritmi"]').click();
+  const table = p.locator('#live .card table.sr-only');
+  assert.equal(await table.count(), 1);
+  assert.match(await table.locator('caption').innerText(), /Gün ve zaman dilimine göre mesaj sayıları/);
+  assert.equal(await table.locator('tbody tr').count(), 4);
+  assert.equal(await table.locator('tbody td').count(), 28);
+  await p.locator('#timeline button[title="Ödül dolabın"]').click();
+  await p.click('#details-btn');
+  await p.waitForSelector('#report[open]');
+  assert.equal(await p.locator('#report-chart button[tabindex="0"]').count(), 1);
+  await p.focus('#report-chart button[tabindex="0"]');
+  await p.keyboard.press('Home');
+  assert.equal(await p.evaluate(() => document.activeElement === document.querySelector('#report-chart button')), true);
+  assert.equal(await p.locator('#report-chart button').first().getAttribute('aria-pressed'), 'true');
+  await p.keyboard.press('ArrowRight');
+  assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll('#report-chart button')[1]), true);
+  assert.equal(await p.locator('#report-chart button').nth(1).getAttribute('aria-pressed'), 'true');
+  // Tapping anywhere on the chart selects the nearest bar (coarse-pointer path).
+  await p.evaluate(() => {
+    const chart = document.getElementById('report-chart');
+    const r = chart.getBoundingClientRect();
+    chart.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * (23.5 / 24), clientY: r.top + 10 }));
+  });
+  assert.equal(await p.locator('#report-chart button').last().getAttribute('aria-pressed'), 'true');
+});
+
+test('import problems are listed and clear or remove actions can be undone', async t => {
+  const p = await open(t);
+  await p.click('#start');
+  const transcript = '[01.05.2026, 10:00:00] Ece: kahve içelim mi\n[02.05.2026, 10:00:00] Deniz: kahve hazır';
+  await p.setInputFiles('#files', [
+    { name: 'Ece.txt', mimeType: 'text/plain', buffer: Buffer.from(transcript) },
+    { name: 'Ece-kopya.txt', mimeType: 'text/plain', buffer: Buffer.from(transcript) }
+  ]);
+  await p.waitForFunction(() => document.querySelector('#filelist').children.length === 1);
+  assert.equal(await p.isVisible('#problems'), true);
+  assert.match(await p.textContent('#problems'), /zaten ekli/);
+  await p.click('.problems-close');
+  assert.equal(await p.isVisible('#problems'), false);
+  await p.click('#filelist .item button');
+  assert.equal(await p.locator('#filelist .item').count(), 0);
+  assert.equal(await p.isVisible('#toast'), true);
+  assert.match(await p.textContent('#toast'), /kaldırıldı/);
+  await p.click('#toast-action');
+  await p.waitForFunction(() => document.querySelectorAll('#filelist .item').length === 1);
+  assert.match(await p.textContent('#coverage'), /2 mesaj/);
+  await p.click('#clear');
+  assert.equal(await p.isVisible('#setup'), false);
+  await p.click('#toast-action');
+  await p.waitForFunction(() => !document.getElementById('setup').hidden && document.querySelectorAll('#filelist .item').length === 1);
+  assert.match(await p.textContent('#coverage'), /2 mesaj/);
+});
+
+test('archive layers over report without closing story and restores focus to its trigger', async t => {
+  const p = await open(t);
+  await p.click('#demo');
+  await p.waitForSelector('#live .card');
+  await p.click('#details-btn');
+  await p.waitForSelector('#report[open]');
+  await p.click('#report-search');
+  await p.waitForSelector('#archive[open]');
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(d => d.id)), ['story', 'report', 'archive']);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.getElementById('archive').open);
+  assert.equal(await p.evaluate(() => document.getElementById('story').open && document.getElementById('report').open), true);
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'report-search');
+});
+
+test('Android header and small-phone story layout respect safe areas', async t => {
+  const p = await open(t);
+  await p.addStyleTag({ path: join(__dirname, '..', 'android', 'app', 'src', 'main', 'assets', 'android.css') });
+  await p.setViewportSize({ width: 320, height: 568 });
+  await p.evaluate(() => {
+    for (const [k, v] of [['--sat', '24px'], ['--sab', '16px'], ['--sal', '0px'], ['--sar', '0px']]) document.documentElement.style.setProperty(k, v);
+  });
+  const header = await p.evaluate(() => {
+    const logo = document.querySelector('#home .logo').getBoundingClientRect();
+    const nav = document.querySelector('#home nav').getBoundingClientRect();
+    return { gap: nav.left - logo.right, navH: Math.round(nav.height), overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  assert.ok(header.gap > 4, JSON.stringify(header));
+  assert.ok(header.navH <= 48);
+  assert.equal(header.overflowX, 0);
+  await p.click('#demo');
+  await p.waitForSelector('#live .card');
+  await p.locator('#timeline button').last().click();
+  await p.waitForFunction(() => !document.getElementById('save').hidden);
+  const inside = ids => p.evaluate(list => {
+    const out = {};
+    for (const id of list) { const r = document.getElementById(id).getBoundingClientRect(); out[id] = r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1; }
+    return out;
+  }, ids);
+  assert.deepEqual(await inside(['download', 'theme-bar', 'details-final', 'other']), { download: true, 'theme-bar': true, 'details-final': true, other: true });
+  await p.click('#back-final');
+  await p.waitForTimeout(120);
+  await p.click('#details-btn');
+  await p.waitForSelector('#report[open]');
+  await p.locator('.report-duo-btn', { hasText: 'Goygoy Ekibi' }).click();
+  await p.waitForSelector('#duo-back:visible');
+  assert.deepEqual(await inside(['duo-back', 'other', 'next']), { 'duo-back': true, other: true, next: true });
+  await p.locator('#timeline button').last().click();
+  await p.waitForFunction(() => !document.getElementById('save').hidden);
+  assert.deepEqual(await inside(['download', 'theme-bar', 'duo-back', 'other']), { download: true, 'theme-bar': true, 'duo-back': true, other: true });
+});
+
+test('bridge disconnect and replacing file chats ask for confirmation first', async t => {
+  const { createBridgeServer } = await import('../bridge/server.mjs');
+  const server = createBridgeServer({ port: 0 });
+  const { session } = server;
+  session.status = 'connected';
+  session.meName = 'Deniz';
+  session.syncState = 'complete';
+  session.syncDone = true;
+  session.ingestBaileysMessage({
+    key: { remoteJid: '905551112233@s.whatsapp.net', id: 'confirm-1', fromMe: true },
+    messageTimestamp: Math.floor(new Date(2026, 4, 2, 10).getTime() / 1000),
+    message: { conversation: 'kahve canlı' }
+  });
+  const { url } = await server.listen();
+  t.after(() => server.close());
+  const p = await open(t, url);
+  await p.click('#wa-hero-btn');
+  await p.waitForSelector('.wa-chat-row');
+  await p.click('#tab-files');
+  await p.setInputFiles('#files', { name: 'Ece.txt', mimeType: 'text/plain', buffer: Buffer.from('[01.05.2026, 10:00:00] Ece: kahve dosya') });
+  await p.waitForFunction(() => document.querySelector('#filelist').children.length === 1);
+  await p.click('#tab-wa');
+  await p.click('#wa-select-all');
+  await p.click('#wa-import-btn');
+  await p.waitForSelector('#confirm[open]');
+  assert.match(await p.textContent('#confirm-title'), /Sohbetleri değiştir/);
+  await p.click('#confirm [data-close]');
+  await p.waitForFunction(() => !document.getElementById('confirm').open);
+  assert.equal(await p.locator('#filelist .item').count(), 1);
+  await p.click('#wa-disconnect');
+  await p.waitForSelector('#confirm[open]');
+  assert.match(await p.textContent('#confirm-title'), /Bağlantıyı kes/);
+  await p.click('#confirm [data-close]');
+  await p.waitForFunction(() => !document.getElementById('confirm').open);
+  await p.waitForTimeout(150);
+  assert.equal(session.status, 'connected');
+  await p.click('#wa-disconnect');
+  await p.waitForSelector('#confirm[open]');
+  await p.click('#confirm-ok');
+  await p.waitForFunction(() => !document.getElementById('confirm').open);
+  await p.waitForTimeout(450);
+  assert.equal(session.status, 'idle');
+});

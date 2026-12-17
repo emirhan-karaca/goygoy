@@ -40,10 +40,7 @@ func TestLinkedSignatureOnlyUsesAuthoredMessages(t *testing.T) {
 	if result["totalMessages"] != 4 || s.search(command{Query: "iletilen"})["total"] != 1 {
 		t.Fatal("forwarded text must remain searchable and count as a message")
 	}
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not installed")
-	}
+	node := requireNode(t)
 	query.SummaryOnly = false
 	result["lines"] = s.export(query)["chats"].([]obj)[0]["lines"]
 	payload, err := json.Marshal(result)

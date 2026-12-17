@@ -45,9 +45,14 @@ jobs:
         working-directory: android/link
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
       - uses: actions/setup-go@v7
         with:
           go-version-file: android/link/go.mod
           cache-dependency-path: android/link/go.sum
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -race ./...
+        env:
+          GOYGOY_REQUIRE_NODE: "1"

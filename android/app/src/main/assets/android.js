@@ -59,11 +59,24 @@
     }
     if (packet.id === 0) {
       imports = imports.then(async () => {
-        const body = await (await local(packet.url)).blob();
+        if (packet.error) throw Error(packet.error);
+        let body;
+        try {
+          const result = await local(packet.url);
+          body = await result.blob();
+        } catch {
+          throw Error('Dosya okunamadı. Tekrar paylaşmayı dene.');
+        }
         while (busy) await new Promise(r => setTimeout(r, 120));
-        window.GoygoyBridge.openImports('files');
+        window.GoygoyBridge?.openImports?.('files');
         await addFiles([new File([body], packet.name, { type: /\.zip$/i.test(packet.name) ? 'application/zip' : 'text/plain' })]);
-      }).catch(() => { window.GoygoyBridge.openImports('files'); warn('Dosya okunamadı. Tekrar paylaşmayı dene.'); });
+      }).catch(error => {
+        window.GoygoyBridge?.openImports?.('files');
+        const message = error && typeof error.message === 'string' && error.message
+          ? error.message
+          : 'Dosya okunamadı. Tekrar paylaşmayı dene.';
+        if (typeof warn === 'function') warn(message);
+      });
       return;
     }
     const call = calls.get(packet.id);

@@ -258,7 +258,7 @@
       const cur = snapshot.historyProgress?.current || 0;
       const tot = snapshot.historyProgress?.total || 1;
       const pct = Math.max(8, Math.min(100, Math.round((cur / tot) * 100)));
-      barEl.style.width = pct + '%';
+      barEl.style.transform = 'scaleX(' + (pct / 100) + ')';
       titleEl.textContent = snapshot.historyProgress?.stopping
         ? 'Eski mesaj isteği durduruluyor…'
         : 'Eski mesajlar telefondan çekiliyor…';
@@ -272,7 +272,7 @@
     if (syncState === 'complete') {
       card.dataset.state = 'complete';
       barWrap.hidden = true;
-      barEl.style.width = '100%';
+      barEl.style.transform = 'scaleX(1)';
       titleEl.textContent = 'Senkronizasyon tamamlandı';
       const parts = [
         `${fmt(snapshot.chatCount)} sohbet`,
@@ -290,13 +290,13 @@
     barWrap.hidden = false;
     if (syncState === 'waiting') {
       card.dataset.state = 'waiting';
-      barEl.style.width = '24%';
+      barEl.style.transform = '';
       titleEl.textContent = 'Sohbet geçmişi bekleniyor…';
       textEl.textContent = 'Bağlantı kuruldu. Telefonundan ilk sohbet paketleri alınıyor.';
     } else {
       card.dataset.state = 'syncing';
       const pct = Math.max(14, Math.min(95, snapshot.syncProgress || 22));
-      barEl.style.width = pct + '%';
+      barEl.style.transform = 'scaleX(' + (pct / 100) + ')';
       const phase = SYNC_PHASE_LABELS[snapshot.syncPhase] || 'Geçmiş';
       titleEl.textContent = 'Senkronizasyon devam ediyor…';
       const agoSec = snapshot.lastSyncChunkAt ? Math.max(0, Math.floor((Date.now() - snapshot.lastSyncChunkAt) / 1000)) : 0;
@@ -872,6 +872,16 @@
   };
 
   $('wa-disconnect').onclick = async () => {
+    if (importing) return;
+    if (typeof askConfirm === 'function') {
+      const ok = await askConfirm({
+        title: 'Bağlantıyı kes',
+        message: 'Bağlantıyı kesmek cihaz eşleşmesini kaldırır ve bu oturumdaki sohbetleri Goygoy’dan siler. Devam etmek istiyor musun?',
+        confirmLabel: 'Bağlantıyı kes',
+        danger: true
+      });
+      if (!ok) return;
+    }
     $('wa-disconnect').disabled = true;
     setStatus('Oturum kapatılıyor ve cihaz bağlantısı kaldırılıyor…');
     try {
@@ -917,6 +927,14 @@
 
   $('wa-import-btn').onclick = async () => {
     if (importing || !selected.size || $('wa-import-btn').disabled) return;
+    if (bridge.hasFileRecords?.() && typeof askConfirm === 'function') {
+      const ok = await askConfirm({
+        title: 'Sohbetleri değiştir',
+        message: 'Şu anda eklediğin dosya sohbetleri, WhatsApp’tan aktarılacak sohbetlerle değiştirilecek. Devam etmek istiyor musun?',
+        confirmLabel: 'Değiştir ve aktar'
+      });
+      if (!ok) return;
+    }
     const chosen = allChats.filter(c => selected.has(c.jid) && c.inRangeCount > 0);
     const version = connectionVersion;
     const labels = new Map(chosen.filter(c => c.localName).map(c => [c.jid, c.localName]));

@@ -226,7 +226,8 @@ func (s *session) search(q command) obj {
 			continue
 		}
 		isGroup := strings.HasSuffix(key, "@g.us")
-		chatLabel, _ := s.label(key)
+		chatLabel, _ := s.chatLabel(key)
+		senderLabel := s.senderLabel(key)
 		senderNames := map[string]string{}
 		for _, r := range c.messages {
 			if from != "" && r.day < from {
@@ -240,19 +241,23 @@ func (s *session) search(q command) obj {
 			case r.mine:
 				sender = me
 			case !isGroup:
-				sender = chatLabel
+				sender = senderLabel
 			default:
 				name, ok := senderNames[r.sender]
 				if !ok {
-					name, _ = s.label(r.sender)
+					name = s.senderLabel(r.sender)
 					senderNames[r.sender] = name
 				}
 				sender = name
 			}
+			body := r.body
+			if body == "" && r.kind != "" {
+				body = mediaPlaceholder(r.kind)
+			}
 			at := time.Unix(r.ts, 0).In(zone)
 			rows = append(rows, searchRow{
 				ts: r.ts, seq: r.sequence, chat: chatLabel, sender: sender,
-				date: at.Format("2006-01-02"), clock: at.Format("15:04"), text: r.body,
+				date: at.Format("2006-01-02"), clock: at.Format("15:04"), text: body,
 			})
 		}
 	}

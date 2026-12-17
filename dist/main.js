@@ -328,7 +328,16 @@ function heatmapHtml(grid,peakCell){
    }
    html+='</div>';
  }
- return '<div class="heatmap" aria-hidden="true">'+html+'</div>';
+ // The visual grid is purely presentational; expose the same numbers as a
+ // screen-reader table so the data is not limited to mouse hover tooltips.
+ let sr='<table class="sr-only"><caption>Gün ve zaman dilimine göre mesaj sayıları</caption><thead><tr><th>Zaman</th>'+dayFull.map(d=>'<th>'+esc(d)+'</th>').join('')+'</tr></thead><tbody>';
+ for(let s=0;s<4;s++){
+   sr+='<tr><th>'+esc(slotLabel[s])+'</th>';
+   for(let d=0;d<7;d++)sr+='<td>'+esc(fmt(grid[d][s]))+' mesaj</td>';
+   sr+='</tr>';
+ }
+ sr+='</tbody></table>';
+ return '<div class="heatmap" aria-hidden="true">'+html+'</div>'+sr;
 }
 // Small, self-contained illustrations also work in the offline build.
 function chatArt(cls=''){
@@ -1233,12 +1242,31 @@ function fluidSwipe(el,getState,onStep,opts={}){
  return {reset,get active(){return settling||id!==null;}};
 }
 fluidSwipe(document.querySelector('.scene'),()=>({atStart:false,atEnd:false}),n=>display(sample+n));
-function openDialog(id){
+function openDialog(id,stack=false){
  const target=$(id);
- document.querySelectorAll('dialog[open]').forEach(d=>{if(d!==target)d.close();});
+ // Archive search can layer over the current flow so closing it returns to
+ // the report, picker or setup screen instead of dropping the user on home.
+ if(!stack)document.querySelectorAll('dialog[open]').forEach(d=>{if(d!==target)d.close();});
  if(!target.open)target.showModal();
  target.scrollTop=0;
 }
+let confirmResolve=null;
+function askConfirm({title,message,confirmLabel='Onayla',danger=false}={}){
+ const dialog=$('confirm');
+ $('confirm-title').textContent=title||'Emin misin?';
+ $('confirm-message').textContent=message||'';
+ const ok=$('confirm-ok');
+ ok.textContent=confirmLabel||'Onayla';
+ ok.classList.toggle('danger',Boolean(danger));
+ if(confirmResolve){const previous=confirmResolve;confirmResolve=null;previous(false);}
+ return new Promise(resolve=>{
+   confirmResolve=resolve;
+   if(!dialog.open)dialog.showModal();
+   else ok.focus();
+ });
+}
+$('confirm-ok').onclick=()=>{const resolve=confirmResolve;confirmResolve=null;if(resolve)resolve(true);$('confirm').close();};
+$('confirm').addEventListener('close',()=>{const resolve=confirmResolve;confirmResolve=null;if(resolve)resolve(false);});
 document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDialog(b.dataset.open));
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{
@@ -1250,6 +1278,7 @@ document.querySelectorAll('[data-os]').forEach(b=>b.onclick=()=>{
 });
 $('demo').onclick=()=>play(demo);
 let model,stories,index=0,hold=false,elapsed=0,tick=0,raf,track=null,podiumFilter='all',podiumMasked=false;
+let focusPaused=false,storyKeyNav=false;
 let posterTheme='purple', parentStory=null, savedSummary=null, savedSummaryIndex=0;
 let savedSummaryMasked=false;
 function syncResumeShortcut(summary){
@@ -1544,10 +1573,11 @@ function play(a,at=0,keepParent=false){
  $('other').textContent=a.demo?'Kendi özetini oluştur':'Sohbetleri ve tarihi değiştir';
  $('timeline').replaceChildren();
  stories.forEach(({label},i)=>{
-   const el=document.createElement('button');el.setAttribute('aria-label',label);
+   const el=document.createElement('button');el.setAttribute('aria-label',label);el.tabIndex=i===0?0:-1;
    el.title=label;el.append(document.createElement('i'));el.onclick=()=>show(i);$('timeline').append(el);
  });
  if(track&&!keepParent)stopAudio();
+ focusPaused=false;storyKeyNav=false;
  openDialog('story');index=0;show(at);
  prewarmStoryReactions(a);
 }
@@ -1561,6 +1591,8 @@ $('duo-back').onclick=()=>{
 };
 function show(n,skipEnter=false){
  cancelAnimationFrame(raf);
+ const prevActive=document.activeElement;
+ const hadStoryFocus=Boolean(prevActive&&$('story').open&&$('story').contains(prevActive));
  $('live').classList.toggle('reverse',n<index);
  index=Math.min(stories.length-1,Math.max(0,n));elapsed=0;
  if(model&&!model.demo&&!model.isDuo)savedSummaryIndex=index;
@@ -1584,7 +1616,17 @@ function show(n,skipEnter=false){
  Array.from($('timeline').children).forEach((btn,i)=>{
    btn.firstChild.style.transform='scaleX('+(i<index||last?1:0)+')';
    btn.setAttribute('aria-current',i===index);
+   btn.tabIndex=i===index?0:-1;
  });
+ // Leaving the last card hides .controls; keep keyboard focus inside the story
+ // instead of letting it fall to <body> when the focused button disappears.
+ if(hadStoryFocus){
+   const still=prevActive&&prevActive.isConnected&&prevActive.getClientRects().length>0&&$('story').contains(prevActive)&&!prevActive.closest('[hidden]');
+   if(!still){
+     const target=last?$('download'):($('pause-btn').hidden?$('next'):$('pause-btn'));
+     if(target&&target.getClientRects().length)target.focus({preventScroll:true});
+   }
+ }
  if(last){stopAudio();$('music').hidden=true;celebrate()}
  else{$('music').hidden=false;toggleHold(hold)}
 }
@@ -1597,7 +1639,7 @@ function advance(t){
  raf=requestAnimationFrame(advance);
 }
 function toggleHold(value){
- hold=value;cancelAnimationFrame(raf);tick=performance.now();
+ hold=value;if(!value)focusPaused=false;cancelAnimationFrame(raf);tick=performance.now();
  $('pause-btn').innerHTML=icon(hold?'play':'pause');
  $('pause-btn').setAttribute('aria-label',hold?'Devam et':'Duraklat');
  $('live').classList.toggle('paused',hold);
@@ -1650,8 +1692,19 @@ const storyGestures=fluidSwipe($('live'),()=>({atStart:index===0,atEnd:index>=st
  onDismiss:()=>{if($('story').open)$('story').close();}
 });
 $('story').addEventListener('keydown',e=>{
- if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();show(index+(e.key==='ArrowLeft'?-1:1))}
+ storyKeyNav=true;
+ const fromTimeline=document.activeElement&&document.activeElement.parentElement===$('timeline');
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+   e.preventDefault();show(index+(e.key==='ArrowLeft'?-1:1));
+   if(fromTimeline)$('timeline').children[index]?.focus({preventScroll:true});
+ }
  if(e.key===' '&&e.target.tagName!=='BUTTON'&&index!==stories.length-1){e.preventDefault();toggleHold(!hold)}
+});
+$('story').addEventListener('pointerdown',()=>{storyKeyNav=false;},{passive:true});
+$('story').addEventListener('focusin',e=>{
+ // Keyboard focus pauses autoplay before the slide swaps under the focused control.
+ if(!storyKeyNav||focusPaused||hold||!$('story').open||index>=stories.length-1)return;
+ if(e.target?.matches?.(':focus-visible')){focusPaused=true;toggleHold(true);}
 });
 $('story').onclose=()=>{
  if($('story').open)return;

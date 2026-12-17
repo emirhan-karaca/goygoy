@@ -226,3 +226,76 @@ button, select { touch-action: manipulation }
   #imports .source-switch button { font-size: .8rem; padding-inline: 4px }
   #imports .wa-filters button { padding-inline: 2px }
 }
+
+/* Narrow Android header: keep the logo, "Ara" and wrapped help label apart */
+@media(max-width: 360px) {
+  #home .logo { font-size: 1.3rem; gap: .18em }
+  #home nav { gap: 8px }
+  #home nav button { font-size: .82rem; white-space: nowrap }
+  #home .privacy { border: 0; padding: 0; background: transparent }
+}
+
+/* Edge-to-edge safe areas on larger Android windows (tablets / landscape) */
+@media(min-width: 721px) {
+  #help[open], #privacy[open], #imports[open], #archive[open], #report[open], #confirm[open] {
+    max-height: calc(100dvh - var(--sat) - var(--sab) - 24px);
+  }
+}
+@media(min-width: 721px) and (min-height: 531px) {
+  #story[open] {
+    padding: calc(var(--sat) + 8px) calc(var(--sar) + 14px) calc(var(--sab) + 12px) calc(var(--sal) + 14px);
+  }
+  #story { width: min(440px, calc((100dvh - 250px - var(--sat) - var(--sab)) * .69), calc(92vw - var(--sal) - var(--sar))) }
+  #story:has(#save:not([hidden])) {
+    width: min(440px, calc((100dvh - 300px - var(--sat) - var(--sab)) * .69), calc(92vw - var(--sal) - var(--sar)));
+  }
+}
+@media(min-width: 721px) and (orientation: landscape) and (max-height: 530px) {
+  #story[open] {
+    width: min(calc(96vw - var(--sal) - var(--sar)), 740px);
+    max-height: 100dvh;
+    padding: calc(var(--sat) + 8px) calc(var(--sar) + 14px) calc(var(--sab) + 12px) calc(var(--sal) + 14px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #story[open] .player {
+    grid-template-columns: min(calc((100dvh - var(--sat) - var(--sab) - 20px) * .69), 44vw) 1fr;
+  }
+}
+
+/* Safe-area-aware story sizing on phones, including the final poster and duo cards */
+@media(max-width: 720px) and (orientation: portrait), (max-width: 720px) and (min-height: 531px) {
+  #story[open] { overflow-y: auto; overscroll-behavior: contain }
+  #story[open] .player {
+    width: min(440px, calc((100dvh - var(--sat) - var(--sab) - 208px) * .69), 100%);
+    min-width: 0;
+    margin: auto;
+  }
+  #story[open]:has(#duo-back:not([hidden])) .player {
+    width: min(440px, calc((100dvh - var(--sat) - var(--sab) - 250px) * .69), 100%);
+  }
+  #story[open]:has(#save:not([hidden])) .player {
+    width: min(440px, calc((100dvh - var(--sat) - var(--sab) - 264px) * .69), 100%);
+  }
+}
+@media(max-width: 720px) and (orientation: landscape) and (max-height: 530px) {
+  #story[open] {
+    max-height: 100dvh;
+    padding: calc(var(--sat) + 8px) calc(var(--sar) + 14px) calc(var(--sab) + 12px) calc(var(--sal) + 14px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #story[open] .player {
+    width: 100%;
+    max-width: 740px;
+    min-width: 0;
+    grid-template-columns: min(calc((100dvh - var(--sat) - var(--sab) - 20px) * .69), 44vw) 1fr;
+  }
+}
+
+/* Keep the connected picker usable while the soft keyboard is open */
+@media(max-width: 720px) {
+  #imports:has(#panel-wa:not([hidden]) #wa-picker:not([hidden])) #wa-chat-list {
+    min-height: min(120px, 18dvh);
+  }
+}

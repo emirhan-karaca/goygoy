@@ -41,7 +41,7 @@ test('simulated UI handles demo, real parser, duplicate TXT, 2 years, name filte
  e.other.click();assert.equal(e.story.open,false);assert.equal(e.imports.open,true);
  const f=new File(['31.12.25 23:00 - Deniz: test\n01.01.26 00:00 - Deniz: selam\n01.01.26 00:01 - Ada: merhaba\n01.01.26 00:02 - Deniz: 🥹'],'WhatsApp Chat with Ada.txt');
  e.order.value='auto';runtime.files=[f,f];await vm.runInContext('addFiles(files)',runtime);
- assert.equal(e.filelist.children.length,1);assert.match(e.alerts.textContent,/bir kez/);
+ assert.equal(e.filelist.children.length,1);assert.match(JSON.stringify(e.problems),/zaten ekli/);
  assert.equal(e.year.children.length,2);assert.equal(e.sender.children.length,3);
  assert.match(e.coverage.textContent,/3 mesaj/);
  e.sender.value='Deniz';e.sender.onchange();assert.match(e.coverage.textContent,/2 mesaj/);

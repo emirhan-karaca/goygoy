@@ -26,11 +26,35 @@ function drawChart(){
  chart.innerHTML=counts.map((n,i)=>
    '<button type="button" data-bar="'+i+'" aria-label="'+labels[i]+', '+fmt(n)+' mesaj" style="--i:'+i+';--height:'+100*n/max+'%"><i></i><small>'+ticks[i]+'</small></button>'
  ).join('');
+ const buttons=Array.from(chart.children);
  const select=i=>{
+   if(i<0||i>=labels.length)return;
    $('chart-readout').textContent=labels[i]+' · '+fmt(counts[i])+' mesaj';
-   for(const b of chart.children)b.setAttribute('aria-pressed',String(+b.dataset.bar===i));
+   buttons.forEach((b,j)=>{b.setAttribute('aria-pressed',String(j===i));b.tabIndex=j===i?0:-1;});
  };
- for(const b of chart.children)b.onpointerenter=b.onfocus=b.onclick=()=>select(+b.dataset.bar);
+ buttons.forEach((b,i)=>{
+   b.onpointerenter=b.onfocus=b.onclick=()=>select(i);
+   b.onkeydown=e=>{
+     let next=i;
+     if(e.key==='ArrowRight'||e.key==='ArrowDown')next=(i+1)%buttons.length;
+     else if(e.key==='ArrowLeft'||e.key==='ArrowUp')next=(i-1+buttons.length)%buttons.length;
+     else if(e.key==='Home')next=0;
+     else if(e.key==='End')next=buttons.length-1;
+     else return;
+     e.preventDefault();select(next);buttons[next].focus();
+   };
+ });
+ const pick=x=>{
+   if(!buttons.length)return peak;
+   let best=0,bestD=Infinity;
+   buttons.forEach((b,i)=>{
+     const r=b.getBoundingClientRect();
+     const d=Math.abs(x-(r.left+r.width/2));
+     if(d<bestD){bestD=d;best=i;}
+   });
+   return best;
+ };
+ chart.onclick=e=>{if(e.target===chart)select(pick(e.clientX));};
  select(peak);
  $('chart-year').hidden=chartMode!=='months'||model.timeline[0].year===model.timeline.at(-1).year;
  for(const b of document.querySelectorAll('[data-chart]'))b.setAttribute('aria-pressed',String(b.dataset.chart===chartMode));

@@ -44,6 +44,32 @@ function wrapCanvasText(g,str,maxW,size){
  lines.push(cur);
  return lines;
 }
+// Wrap at startSize, shrink stepwise until it fits maxLines (down to minSize), then ellipsize the last allowed line.
+function fitCanvasText(g,str,maxW,startSize,maxLines,minSize,weight=850){
+ const setFont=sz=>{
+  g.font=weight+' '+sz+'px Outfit, Arial, sans-serif';
+  if('letterSpacing'in g)g.letterSpacing=-(sz*.022)+'px';
+ };
+ const widthOf=s=>{
+  const m=g.measureText?.(s);
+  return m&&typeof m.width==='number'?m.width:s.length*startSize*0.54;
+ };
+ let size=startSize,lines=[];
+ for(;;){
+  setFont(size);
+  lines=wrapCanvasText(g,String(str||''),maxW,size);
+  if(lines.length<=maxLines||size<=minSize)break;
+  size=Math.max(minSize,size-2);
+ }
+ if(lines.length>maxLines){
+  lines=lines.slice(0,maxLines);
+  let last=lines[maxLines-1];
+  setFont(size);
+  while(last.length>1&&widthOf(last+'…')>maxW)last=last.slice(0,-1).replace(/\s+$/,'');
+  lines[maxLines-1]=last+'…';
+ }
+ return {size,lines};
+}
 function paintRays(g,bg,ray){
  g.fillStyle=bg;g.fillRect(0,0,1080,1920);
  g.fillStyle=ray;
@@ -141,10 +167,11 @@ function paintSlideCard(slide,theme){
  if(meta.hero){
    const heroStr=String(meta.hero);
    const isEmoji=heroStr.length<=4&&/\p{Extended_Pictographic}/u.test(heroStr);
-   const heroSize=isEmoji?260:heroStr.length<=6?190:heroStr.length<=12?128:heroStr.length<=22?88:72;
-   g.font='850 '+heroSize+'px Outfit, Arial, sans-serif';
-   const lines=isEmoji?[heroStr]:wrapCanvasText(g,heroStr,880,heroSize).slice(0,2);
-   if(pal.dark&&!isEmoji){
+   const baseSize=isEmoji?260:heroStr.length<=6?190:heroStr.length<=12?128:heroStr.length<=22?88:72;
+   const darkHero=pal.dark&&!isEmoji;
+   const fit=isEmoji?{size:baseSize,lines:[heroStr]}:fitCanvasText(g,heroStr,darkHero?840:880,baseSize,2,44,850);
+   const heroSize=fit.size, lines=fit.lines;
+   if(darkHero){
      const bh=lines.length*(heroSize*1.16)+64;
      box(90,y-heroSize*0.25,900,bh,54,'#cbff4c');
      lines.forEach((ln,i)=>text(ln,540,y+heroSize*0.82+i*(heroSize*1.14),heroSize,850,'#14101d',840));
@@ -159,45 +186,53 @@ function paintSlideCard(slide,theme){
    y+=96;
  }
  if(meta.sub){
-   g.font='600 44px Outfit, Arial, sans-serif';
-   const lines=wrapCanvasText(g,meta.sub,880,44).slice(0,3);
-   lines.forEach((ln,i)=>text(ln,540,y+44+i*58,44,600,pal.dark?'#dcd5f2':pal.ink,900));
-   y+=lines.length*58+66;
+   const fit=fitCanvasText(g,String(meta.sub),880,44,3,30,600);
+   const subSize=fit.size, lh=Math.round(subSize*1.32);
+   fit.lines.forEach((ln,i)=>text(ln,540,y+subSize+i*lh,subSize,600,pal.dark?'#dcd5f2':pal.ink,900));
+   y+=fit.lines.length*lh+Math.round(subSize*1.5);
  }
  // Visualization blocks anchored cleanly in the lower half
  if(meta.evoGrid&&meta.evoGrid.length){
    const tones=['#1d4ed8','#7c3aed','#e11d74','#0f766e','#b45309'];
    const items=meta.evoGrid.slice(0,12);
+   const legs=meta.evoLegend&&meta.evoLegend.length?meta.evoLegend.slice(0,3):[];
+   const hasLegend=legs.length>0;
    const twoCol=items.length>6;
    const cols=twoCol?2:1, rows=Math.ceil(items.length/cols);
-   const gapX=24, gapY=twoCol?24:28;
-   const cardW=twoCol?456:936, cardH=twoCol?148:156;
-   const totalH=rows*cardH+(rows-1)*gapY;
-   const hasLegend=Boolean(meta.evoLegend&&meta.evoLegend.length);
-   const bottomLimit=hasLegend?1580:1700;
-   const startY=Math.max(y+24,Math.round((y+bottomLimit-totalH)/2));
+   const gapX=24, minGapY=12;
+   const cardW=twoCol?456:936, baseCardH=twoCol?148:156, minCardH=118;
+   const legendTop=1616, legendH=84;
+   let gapY=twoCol?24:28, cardH=baseCardH;
+   let totalH=rows*cardH+(rows-1)*gapY;
+   const gridTop=y+24, gridBottom=hasLegend?legendTop-36:1700;
+   if(gridTop+totalH>gridBottom){
+     gapY=minGapY;
+     cardH=Math.max(minCardH,Math.min(baseCardH,Math.floor((gridBottom-gridTop-(rows-1)*gapY)/rows)));
+     totalH=rows*cardH+(rows-1)*gapY;
+   }
+   const startY=Math.max(gridTop,Math.min(Math.round((y+gridBottom-totalH)/2),gridBottom-totalH));
+   const f=cardH/baseCardH, dy=Math.round(13*f), nameDy=Math.round(14*f);
+   const monthSz=Math.round((twoCol?32:38)*f), nameSz=Math.round((twoCol?38:46)*f), countSz=Math.round((twoCol?32:40)*f);
    items.forEach((it,i)=>{
      const r=twoCol?Math.floor(i/2):i, col=twoCol?i%2:0;
      const x=72+col*(cardW+gapX), sy=startY+r*(cardH+gapY);
      const isDom=it.tone===0&&hasLegend;
      box(x,sy,cardW,cardH,38,isDom?'#ffffffd4':'#ffffff96');
-     text(it.month,x+28,sy+cardH/2+13,twoCol?32:38,850,'#0f2247a8',twoCol?92:130,'left');
+     text(it.month,x+28,sy+cardH/2+dy,monthSz,850,'#0f2247a8',twoCol?92:130,'left');
      const dotX=x+(twoCol?122:168), dotY=sy+cardH/2;
      g.fillStyle=tones[it.tone||0]||tones[0];
      g.beginPath();g.arc(dotX,dotY,twoCol?11:13,0,Math.PI*2);g.fill();
-     text(it.name,dotX+26,sy+cardH/2+14,twoCol?38:46,800,pal.ink,twoCol?205:520,'left');
-     text(it.count,x+cardW-24,sy+cardH/2+13,twoCol?32:40,800,'#0f2247b8',twoCol?92:180,'right');
+     text(it.name,dotX+26,sy+cardH/2+nameDy,nameSz,800,pal.ink,twoCol?205:520,'left');
+     text(it.count,x+cardW-24,sy+cardH/2+dy,countSz,800,'#0f2247b8',twoCol?92:180,'right');
    });
    if(hasLegend){
-     const legs=meta.evoLegend.slice(0,3);
      const lw=Math.floor((936-20*(legs.length-1))/legs.length);
-     const ly=1616;
      legs.forEach((lg,i)=>{
        const lx=72+i*(lw+20);
-       box(lx,ly,lw,84,42,'#ffffffa8');
+       box(lx,legendTop,lw,legendH,42,'#ffffffa8');
        g.fillStyle=tones[lg.tone||0]||tones[0];
-       g.beginPath();g.arc(lx+34,ly+42,10,0,Math.PI*2);g.fill();
-       text(lg.name+' · '+lg.wins+' ay',lx+56,ly+54,30,750,pal.ink,lw-74,'left');
+       g.beginPath();g.arc(lx+34,legendTop+42,10,0,Math.PI*2);g.fill();
+       text(lg.name+' · '+lg.wins+' ay',lx+56,legendTop+54,30,750,pal.ink,lw-74,'left');
      });
    }
  } else if(meta.list&&meta.list.length){

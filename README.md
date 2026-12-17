@@ -28,7 +28,7 @@
   <a href="CHANGELOG.md">Değişiklik günlüğü</a>
 </p>
 
-> **Yeni — v1.3.1:** Favori çıkartma önizlemesi Android’de güvenilir biçimde yükleniyor; imza kelimeleri yalnızca seçtiğin kişinin kendi yazdığı sözcüklerden seçiliyor. Ayrıntılar [sürüm notlarında](https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.1).
+> **Yeni — v1.3.2:** Küçük ekranlarda hikâye ve arşiv düzeni, klavye odağı, dokunma hedefleri, güvenli geri alma/onaylar, Türkçe büyük harf soru tespiti ve Android bağlı cihaz tutarlılığı düzeltildi; arşiv arama büyük dosyalarda belirgin biçimde hızlandı. Ayrıntılar [sürüm notlarında](https://github.com/emirhan-karaca/goygoy/releases/tag/v1.3.2).
 
 ![Goygoy ana ekranı ve örnek yıl özeti](docs/goygoy.png)
 

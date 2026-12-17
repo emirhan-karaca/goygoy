@@ -231,10 +231,17 @@ export function createBridgeServer({ session = new WhatsAppSession(), port = Num
         return res.end();
       }
 
-      // Inject local bridge client script with per-run token
+      // Inject local bridge client script with per-run token. Only the local
+      // page origin may receive the token; cross-origin <script> loads get 403.
       if (pathname === '/wa-bridge.js') {
+        const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+        if (site && site !== 'same-origin' && site !== 'none') {
+          res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+          return res.end('Yasak');
+        }
         const clientSource = fs.readFileSync(BRIDGE_CLIENT_PATH, 'utf8');
-        const body = `window.__GOYGOY_TOKEN__=${JSON.stringify(token)};\n${clientSource}`;
+        const localOrigins = [`http://127.0.0.1:${actualPort}`, `http://localhost:${actualPort}`, `http://[::1]:${actualPort}`];
+        const body = `if(${JSON.stringify(localOrigins)}.includes(location.origin))window.__GOYGOY_TOKEN__=${JSON.stringify(token)};\n${clientSource}`;
         res.writeHead(200, {
           'Content-Type': 'text/javascript; charset=utf-8',
           'Cache-Control': 'no-store',

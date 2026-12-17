@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -24,9 +25,17 @@ const (
 	maxMediaCacheSize  = 16
 	maxReactionBytes   = 16 << 20
 	maxMediaCacheBytes = 32 << 20
-	maxAnimationBytes  = 1 << 20
-	animationMime      = "application/vnd.goygoy.sticker+json"
+	maxReactionThumb   = 64 << 10
+	maxMediaSources    = 512
+	maxRecentStickers  = 512
+	// WhatsApp encrypts with AES-CBC (up to 16 bytes of padding) and appends
+	// a 10-byte HMAC. Allow that wire overhead while still bounding the stream.
+	mediaDownloadOverhead = 32
+	maxAnimationBytes     = 1 << 20
+	animationMime         = "application/vnd.goygoy.sticker+json"
 )
+
+var errMediaTooLarge = errors.New("media too large")
 
 type mediaCopy struct {
 	file     whatsmeow.DownloadableMessage
@@ -36,6 +45,7 @@ type mediaCopy struct {
 	size     uint64
 	ts       int64
 	isLottie bool
+	seq      uint64
 }
 
 type source struct {
@@ -43,6 +53,7 @@ type source struct {
 	thumb     []byte
 	thumbMime string
 	thumbTs   int64
+	seq       uint64
 }
 
 type cachedMedia struct {
@@ -59,7 +70,7 @@ func (cp mediaCopy) hasPath() bool {
 }
 
 func (src *source) addCopy(cp mediaCopy, thumb []byte, thumbMime string) {
-	if len(thumb) <= maxReactionBytes && detectReactionMime(thumb, thumbMime) != "" && (len(src.thumb) == 0 || cp.ts >= src.thumbTs) {
+	if len(thumb) <= maxReactionThumb && detectReactionMime(thumb, thumbMime) != "" && (len(src.thumb) == 0 || cp.ts >= src.thumbTs) {
 		src.thumb = thumb
 		src.thumbMime = thumbMime
 		src.thumbTs = cp.ts
@@ -226,14 +237,145 @@ func isRetryableMediaErr(err error) bool {
 	return strings.Contains(msg, "403") || strings.Contains(msg, "404") || strings.Contains(msg, "410")
 }
 
+// boundedDownloadFile implements whatsmeow.File in memory while refusing to
+// grow past limit bytes. It does not trust a server's declared Content-Length.
+type boundedDownloadFile struct {
+	data  []byte
+	pos   int64
+	limit int64
+}
+
+type downloadFileInfo struct{ size int64 }
+
+func (i downloadFileInfo) Name() string       { return "media" }
+func (i downloadFileInfo) Size() int64        { return i.size }
+func (i downloadFileInfo) Mode() os.FileMode  { return 0 }
+func (i downloadFileInfo) ModTime() time.Time { return time.Time{} }
+func (i downloadFileInfo) IsDir() bool        { return false }
+func (i downloadFileInfo) Sys() any           { return nil }
+
+func newBoundedDownloadFile(limit int64) *boundedDownloadFile {
+	return &boundedDownloadFile{limit: limit}
+}
+func (f *boundedDownloadFile) Write(p []byte) (int, error) {
+	if f.pos == 0 {
+		f.data = f.data[:0]
+	}
+	n, err := f.writeAt(p, f.pos)
+	if err == nil {
+		f.pos += int64(n)
+	}
+	return n, err
+}
+func (f *boundedDownloadFile) writeAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errors.New("negative offset")
+	}
+	end := off + int64(len(p))
+	if end > f.limit {
+		return 0, errMediaTooLarge
+	}
+	if end > int64(len(f.data)) {
+		f.data = append(f.data, make([]byte, end-int64(len(f.data)))...)
+	}
+	copy(f.data[off:end], p)
+	return len(p), nil
+}
+func (f *boundedDownloadFile) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if f.pos >= int64(len(f.data)) {
+		return 0, io.EOF
+	}
+	n := copy(p, f.data[f.pos:])
+	f.pos += int64(n)
+	return n, nil
+}
+func (f *boundedDownloadFile) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errors.New("negative offset")
+	}
+	if off >= int64(len(f.data)) {
+		return 0, io.EOF
+	}
+	n := copy(p, f.data[off:])
+	if n < len(p) {
+		return n, io.EOF
+	}
+	return n, nil
+}
+func (f *boundedDownloadFile) WriteAt(p []byte, off int64) (int, error) {
+	return f.writeAt(p, off)
+}
+func (f *boundedDownloadFile) Truncate(size int64) error {
+	if size < 0 {
+		return errors.New("negative size")
+	}
+	if size > f.limit {
+		return errMediaTooLarge
+	}
+	if size <= int64(len(f.data)) {
+		f.data = f.data[:size]
+	} else {
+		f.data = append(f.data, make([]byte, size-int64(len(f.data)))...)
+	}
+	return nil
+}
+func (f *boundedDownloadFile) Seek(offset int64, whence int) (int64, error) {
+	var next int64
+	switch whence {
+	case io.SeekStart:
+		next = offset
+	case io.SeekCurrent:
+		next = f.pos + offset
+	case io.SeekEnd:
+		next = int64(len(f.data)) + offset
+	default:
+		return 0, errors.New("invalid whence")
+	}
+	if next < 0 {
+		return 0, errors.New("negative position")
+	}
+	f.pos = next
+	return next, nil
+}
+func (f *boundedDownloadFile) Stat() (os.FileInfo, error) {
+	return downloadFileInfo{size: int64(len(f.data))}, nil
+}
+
+func (s *session) downloadBounded(ctx context.Context, directPath string, cp mediaCopy, mediaType whatsmeow.MediaType) ([]byte, error) {
+	file := newBoundedDownloadFile(maxReactionBytes + mediaDownloadOverhead)
+	encSHA256 := cp.file.GetFileEncSHA256()
+	fileSHA256 := cp.file.GetFileSHA256()
+	mediaKey := cp.file.GetMediaKey()
+	if encSHA256 == nil || bytes.Equal(encSHA256, fileSHA256) {
+		encSHA256 = nil
+		mediaKey = nil
+	}
+	if err := s.client.DownloadMediaWithPathToFile(ctx, directPath, encSHA256, fileSHA256, mediaKey, mediaType, "", false, file); err != nil {
+		return nil, err
+	}
+	if len(file.data) > maxReactionBytes {
+		return nil, errMediaTooLarge
+	}
+	return file.data, nil
+}
+
 func (s *session) downloadCopy(ctx context.Context, cp mediaCopy, overridePath string) ([]byte, error) {
-	if cp.file == nil || cp.size > maxReactionBytes || s.client == nil {
+	if cp.file == nil {
 		return nil, errors.New("undownloadable")
 	}
-	if overridePath == "" && len(cp.file.GetDirectPath()) > 0 {
-		return s.client.Download(ctx, cp.file)
+	if cp.size > maxReactionBytes {
+		return nil, errMediaTooLarge
+	}
+	if s.client == nil {
+		return nil, errors.New("undownloadable")
 	}
 	directPath := overridePath
+	if directPath == "" && len(cp.file.GetDirectPath()) > 0 {
+		directPath = cp.file.GetDirectPath()
+	}
 	if directPath == "" {
 		directPath = extractDirectPath(cp.rawURL)
 	}
@@ -244,18 +386,17 @@ func (s *session) downloadCopy(ctx context.Context, cp mediaCopy, overridePath s
 	if mediaType == "" {
 		return nil, whatsmeow.ErrUnknownMediaType
 	}
-	encSHA256 := cp.file.GetFileEncSHA256()
-	fileSHA256 := cp.file.GetFileSHA256()
-	mediaKey := cp.file.GetMediaKey()
-	if encSHA256 == nil || bytes.Equal(encSHA256, fileSHA256) {
-		encSHA256 = nil
-		mediaKey = nil
-	}
-	return s.client.DownloadMediaWithPath(ctx, directPath, encSHA256, fileSHA256, mediaKey, mediaType, "", false)
+	return s.downloadBounded(ctx, directPath, cp, mediaType)
 }
 
 func (s *session) retryDownloadCopy(ctx context.Context, cp mediaCopy) ([]byte, error) {
-	if cp.file == nil || cp.size > maxReactionBytes || s.client == nil {
+	if cp.file == nil {
+		return nil, errors.New("undownloadable")
+	}
+	if cp.size > maxReactionBytes {
+		return nil, errMediaTooLarge
+	}
+	if s.client == nil {
 		return nil, errors.New("undownloadable")
 	}
 	mediaKey := cp.file.GetMediaKey()

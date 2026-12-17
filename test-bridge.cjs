@@ -375,10 +375,18 @@ test('bridge HTTP server security guards, static isolation, SSE and import API',
     assert.match(diskHtml, /connect-src 'none'/);
     assert.doesNotMatch(diskHtml, /wa-bridge\.js/);
 
-    // 6. Served /wa-bridge.js includes token
+    // 6. Served /wa-bridge.js includes token only for the local page origin
     const clientJs = await httpReq({ port, path: '/wa-bridge.js' });
     assert.equal(clientJs.status, 200);
     assert.ok(clientJs.text.includes(bridge.token));
+    assert.match(clientJs.text, /includes\(location\.origin\)/);
+    for (const site of ['cross-site', 'same-site']) {
+      const blocked = await httpReq({ port, path: '/wa-bridge.js', headers: { 'Sec-Fetch-Site': site } });
+      assert.equal(blocked.status, 403);
+      assert.doesNotMatch(blocked.text, new RegExp(bridge.token));
+    }
+    const sameOriginScript = await httpReq({ port, path: '/wa-bridge.js', headers: { 'Sec-Fetch-Site': 'same-origin' } });
+    assert.equal(sameOriginScript.status, 200);
 
     // 7. Chats endpoint filters by custom range
     const chatsRes = await httpReq({
@@ -753,6 +761,8 @@ test('archive search API finds whole words, phrases and prefixes with filters an
     assert.equal(paged.data.total, 3); assert.equal(paged.data.hits.length, 1); assert.equal(paged.data.hasMore, true);
     const page2 = await search({ query: 'kahve*', limit: 1, offset: 2 });
     assert.equal(page2.data.hits.length, 1); assert.equal(page2.data.hasMore, false);
+    const pastEnd = await search({ query: 'kahve*', limit: 1, offset: 99 });
+    assert.deepEqual([pastEnd.data.hits.length, pastEnd.data.offset, pastEnd.data.hasMore], [0, 3, false]);
     const empty = await search({ query: '   ' });
     assert.deepEqual([empty.data.total, empty.data.hits.length, empty.data.hasMore], [0, 0, false]);
     const badDate = await search({ query: 'kahve', from: '2026-02-31' });
@@ -762,4 +772,34 @@ test('archive search API finds whole words, phrases and prefixes with filters an
   } finally {
     await bridge.close({ logout: false });
   }
+});
+
+test('bridge keeps placeholder-like plain text as text and bounds the media source cache', async () => {
+  const { WhatsAppSession } = await import('./bridge/wa-session.mjs');
+  const session = new WhatsAppSession();
+  session.meName = 'Deniz';
+  const jid = '905551112233@s.whatsapp.net';
+  for (const [i, text] of ['GIF', 'video', 'fotoğraf', 'merhaba'].entries()) {
+    session.ingestBaileysMessage({
+      key: { remoteJid: jid, id: 'plain-' + i, fromMe: true },
+      messageTimestamp: localSec(2026, 2, 14, 14, i, 0),
+      message: { conversation: text }
+    });
+  }
+  const payload = session.buildExportPayload({ chatIds: [jid], from: '2026-01-01', to: '2026-12-31', summaryOnly: true });
+  const summary = Goygoy.summarize([payload.chats[0].stats], 2026, null);
+  assert.deepEqual(summary.style.mediaKinds, { gif: 0, sticker: 0, audio: 0, image: 0, video: 0, other: 0 });
+  assert.equal(summary.style.textMsgs, 4);
+  assert.ok(summary.style.topWords.some(([word]) => word === 'gıf'));
+  for (let i = 0; i < 540; i++) {
+    const sha = Buffer.alloc(32);
+    sha.writeUInt32BE(i + 1);
+    session.ingestBaileysMessage({
+      key: { remoteJid: jid, id: 'sticker-' + i, fromMe: true },
+      messageTimestamp: localSec(2026, 2, 15, 0, 0, 0) + i,
+      message: { stickerMessage: { fileSha256: sha } }
+    });
+  }
+  assert.ok(session.mediaSources.size <= 512, String(session.mediaSources.size));
+  await session.disconnect({ logout: false });
 });

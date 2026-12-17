@@ -20,7 +20,7 @@ npm start
 6. Başlangıç günü her sohbet için ayrı uygulanır. Daha eski mesajlar kaydedilmez. WhatsApp toplu geçmiş paketleri gönderebilir. Bir sohbet sınırı geçtiğinde Goygoy o sohbet için bir önceki paketi istemeyi bırakır. Başlangıç gününün tamamı ve diğer sohbetler işlenmeye devam eder.
    - Eksik geçmişi olan sohbetleri seçip **Eski mesajları iste** düğmesine basabilirsin. İşlemi durdurabilir veya tekrarlayabilirsin.
    - Tarihi geriye alırsan yeni sınır uygulanır. Önceki tarih aralığında hiç mesajı yüklenmemiş bir sohbette başlangıç kaydı yoksa istediğin tarihi seçerek yeniden bağlanman gerekebilir.
-7. Seçim sayısını ve mesaj toplamını kontrol et. **… sohbeti aktar** düğmesiyle seçili dönemin istatistiklerini al. Ardından **Özetimi oluştur** ile hikâyeni izle. İleri veya geri gitmek için kartı yatay kaydırabilir, kapattığın özete aynı oturumda geri dönebilirsin. İşin bittiğinde **Bağlantıyı kes** diyerek cihaz eşleşmesini kaldır.
+7. Seçim sayısını ve mesaj toplamını kontrol et. **… sohbeti aktar** düğmesiyle seçili dönemin istatistiklerini al. Daha önce dosyadan sohbet eklediysen aktarımın bu sohbetlerin yerine geçeceğini onaylayan bir pencere açılır. Ardından **Özetimi oluştur** ile hikâyeni izle. İleri veya geri gitmek için kartı yatay kaydırabilir, kapattığın özete aynı oturumda geri dönebilirsin. İşin bittiğinde **Bağlantıyı kes** diyerek cihaz eşleşmesini kaldır; bu işlem onay ister.
 
 ### Rehberde kayıtlı adlar
 
@@ -34,9 +34,9 @@ Eksik adlar için telefon rehberini VCF (vCard) olarak dışa aktar. Bağlandık
 2. WhatsApp’ta istediğin sohbeti aç. Android’de üç nokta menüsünden **Diğer → Sohbeti dışa aktar**, iPhone’da kişi veya grup adından **Sohbeti Dışa Aktar** seçeneğini izle. Metin analizi için medyasız aktarım yeterli. GIF veya çıkartma önizlemesi istiyorsan medya içeren ZIP’i sakla.
 3. **Sohbet ekle → Dosya yükle** ile bir veya birden fazla TXT ya da ZIP dosyasını birlikte seç. WhatsApp hesap bilgileri raporu veya şifreli yedek dosyaları bu biçime uygun değildir.
 4. İlgili yılı veya **Özel tarih aralığı seç** alanından başlangıç–bitiş tarihlerini belirle. **Kim yazdı?** alanında kendi ismini seçersen sadece o isimle gönderilen mesajlar sayılır. **Herkes** seçiliyken tüm katılımcıların mesajları sayılır.
-5. **Özetimi oluştur** ile başlat. Kartın yanlarına dokunarak veya yön tuşlarıyla ilerle. Ortaya dokunarak duraklat. İstersen hoparlör simgesinden müziği aç.
+5. **Özetimi oluştur** ile başlat. Kartın yanlarına dokunarak veya yön tuşlarıyla ilerle. Ortaya dokunarak duraklat. Klavye odağı oynatıcıya girdiğinde otomatik ilerleme duraklar; odaktayken ok tuşlarıyla kart değiştirebilir, boşluk tuşuyla duraklatıp sürdürebilirsin. İstersen hoparlör simgesinden müziği aç.
 6. İstediğin herhangi bir kartta üst çubuktaki indirme simgesiyle o kartı 1080 × 1920 Story PNG olarak indirebilirsin (göz maskesi ayarına saygı duyar). Son kartta 4 farklı poster teması (Mor–Lime, Gece Siyahı, Mercan, Nane) seçebilir ve **Kartı indir** ile paylaşılabilir özet PNG’si oluşturabilirsin. Ana özet kartında kişi ve grup adları, profil fotoğrafları ile mesaj metinleri yer almaz. Paylaşım tarayıcı desteğine bağlıdır.
-7. **Sohbetleri ve tarihi değiştir** bölümündeki **Tümünü temizle** ile oturumu sıfırla. Çevrimdışı sürümde sayfayı yenilemek de aynı sonucu verir. Bağlı cihaz oturumunu ayrıca kapat.
+7. **Sohbetleri ve tarihi değiştir** bölümündeki **Tümünü temizle** ile oturumu sıfırla. Tek bir sohbeti kaldırma ve tümünü temizleme işlemleri 8 saniye boyunca **Geri al** düğmesiyle geri alınabilir. Çevrimdışı sürümde sayfayı yenilemek de aynı sonucu verir. Bağlı cihaz oturumunu ayrıca kapat.
 
 ## Hikâye ve detaylar
 
@@ -52,13 +52,13 @@ Eksik adlar için telefon rehberini VCF (vCard) olarak dışa aktar. Bağlandık
 - **Medya** kartı en çok paylaşılan GIF’i veya çıkartmayı gösterir. İkisi de varsa düğmelerle aralarında geçiş yapabilirsin. Bağlantı açıkken uygulama aynı medyanın mevcut kopyalarını ve küçük resmini dener. Favori açılamazsa erişilebilen başka bir gönderi **Öne çıkan** başlığı ve kendi kullanım sayısıyla gösterilebilir. Android’de desteklenen vektör çıkartmalarından tek kare alınır. Tek görüntülemelik medya analize girmez.
 - ZIP’te Android ve iPhone metinlerinde adı geçen GIF, GIF olarak tanımlanan MP4 ve WebP çıkartmaları arşivdeki dosyalarla eşleştirilir. Farklı adla gönderilmiş aynı içeriğin kullanımları birleştirilir. Yalnızca “Medya dahil edilmedi” yazan satırlardan bir görsel üretilemez.
 - WhatsApp Web bağlantısında canlı senkronizasyon kartı geçmişin hangi aşamada olduğunu ve tamamlanıp tamamlanmadığını net biçimde gösterir. Erişilebilir olan kişi ve grup profil fotoğrafları yerel köprü üzerinden bellekte önbelleklenerek hem listede hem kartlarda gösterilir.
-- Kartların altındaki **Detayları gör** düğmesi hikâyeyi duraklatır. **Saat**, **Gün** ve **Ay** görünümlerinde sütunlara dokunarak, fareyle üzerine gelerek veya klavyeyle odaklanarak mesaj sayısını okuyabilirsin. Aralık birden fazla yılı kapsıyorsa ay grafiğinde yılı seçebilirsin.
+- Kartların altındaki **Detayları gör** düğmesi hikâyeyi duraklatır. **Saat**, **Gün** ve **Ay** görünümlerinde sütunlara dokunarak, grafiğin herhangi bir yerine dokunarak, fareyle üzerine gelerek veya klavyeyle odaklanıp ok tuşlarıyla gezerek mesaj sayısını okuyabilirsin. Grafik klavyede tek sekme durağıdır; aralık birden fazla yılı kapsıyorsa ay grafiğinde yılı seçebilirsin.
 - **Göz simgesi** adları, profil fotoğraflarını, kelimeleri ve medya önizlemelerini gizler. Özete geri döndüğünde gizlilik seçimin korunur. Tek kart PNG’si o anki gizlilik ayarını izler. GIF için görünen kare kaydedilir. Genel hikâyenin son posteri isim, kelime listesi veya medya içermez.
 - Cihazın hareketi azaltma ayarı açıksa animasyonlar devre dışı kalır ve hikâye duraklatılmış başlar.
 
 ## Sohbetlerde arama
 
-- Aramayı ana sayfadaki **Ara** düğmesinden, sohbet ekleme ekranındaki **Sohbetlerde ara** bağlantısından, detaylı özetin arama düğmesinden veya bağlı cihaz seçicisindeki **Sohbetlerde ara** düğmesinden açabilirsin.
+- Aramayı ana sayfadaki **Ara** düğmesinden, sohbet ekleme ekranındaki **Sohbetlerde ara** bağlantısından, detaylı özetin arama düğmesinden veya bağlı cihaz seçicisindeki **Sohbetlerde ara** düğmesinden açabilirsin. Arama penceresi açık ekranın üzerine katmanlanır; kapattığında (Esc veya çarpı) alttaki ekran ve odak aramayı açtığın düğmede kalır. Sohbet ekleme ekranında sorun çıkaran dosyalar adları ve nedenleriyle kapatılabilir bir listede gösterilir.
 - **Tam kelime** aranır: `lease` yazmak `release` kelimesini bulmaz. Birden çok kelime yazarsan hepsini içeren mesajlar listelenir. Kelimeleri bir kalıp olarak aramak için `"iyi geceler"` gibi tırnak içine al; bir kökle başlayan kelimeler için `kahve*` gibi sonuna yıldız koy.
 - Büyük/küçük harf ve Türkçe karakter farkları gözetilmez: `CAFE` yazmak `CAFÉ` ve `cafe` ile eşleşir; `SIKILDIM` araması `sıkıldım` kelimesini bulur; `İ`, `I`, `ı` aynı harf sayılır.
 - **Başlangıç** ve **Bitiş** tarihleriyle aralığı, **Gönderen** alanıyla tek bir kişiyi süzebilirsin. Sonuçlar en yeniden eskiye sıralanır; eşleşen kelimeler sayfada vurgulanır. Sonuçlar 40’arlık sayfalar halinde yüklenir.
@@ -81,8 +81,8 @@ Eksik adlar için telefon rehberini VCF (vCard) olarak dışa aktar. Bağlandık
 
 ## Aktarım ve analiz sınırları
 
-- Sohbet sayısı, toplam aktarım boyutu ve ZIP boyutu için uygulamada sabit bir kota yoktur. Büyük aktarımlarda kullanılabilir bellek ve işlem süresi belirleyicidir.
-- Çevrimdışı içe aktarmada tek bir TXT en fazla 40 MiB olabilir. Standart, parolasız ZIP içindeki her TXT açılmış boyutuna göre ayrı değerlendirilir. Sınırı aşan bir metin atlanır ve sıradaki dosyaya geçilir. ZIP64 desteklenmez.
+- Sohbet sayısı, toplam aktarım boyutu ve dosya seçiciyle açılan ZIP boyutu için uygulamada sabit bir kota yoktur. Büyük aktarımlarda kullanılabilir bellek ve işlem süresi belirleyicidir.
+- Çevrimdışı içe aktarmada tek bir TXT en fazla 40 MiB olabilir. Standart, parolasız ZIP içindeki her TXT açılmış boyutuna göre ayrı değerlendirilir. Sınırı aşan bir metin atlanır ve sıradaki dosyaya geçilir. ZIP64 desteklenmez. Android’de Goygoy’a başka bir uygulamadan paylaşılan TXT en fazla 40 MiB, ZIP en fazla 256 MiB olabilir; sınırı aşan paylaşımlar WebView’a aktarılmadan reddedilir.
 - Görsel önizleme için WhatsApp üzerinden indirilen tek bir medya dosyası en fazla 16 MiB, ZIP’teki bir medya eki en fazla 40 MiB olabilir. Önizleme atlanırsa mesaj yine sayılır.
 - WhatsApp bağlantısında bu TXT sınırı yoktur. Yerel köprü mesajları sırayla analiz eder. Arayüz, en fazla 16 sohbetlik gruplarla istatistikleri ve sohbet bilgilerini alır. Köprüye gönderilen tek bir JSON isteği 1 MiB ile sınırlıdır. Bu istek sohbet kimliklerini ve tarihleri içerir.
 - Eski mesaj istekleri her sohbet için tur başına 100 mesaj ister. Varsayılan olarak 4 tur denenir. API en fazla 8 tur kabul eder. Yeni geçmiş gelmezse veya istenen tarihe ulaşılırsa daha erken durur.

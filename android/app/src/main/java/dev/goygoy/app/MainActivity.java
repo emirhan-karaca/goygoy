@@ -45,6 +45,12 @@ import java.util.concurrent.*;
 
 public final class MainActivity extends ComponentActivity {
     private static final int PICK = 1, SAVE = 2, REQ_NOTIF = 3;
+    // Engine limit for a single TXT (compressed or plain).
+    private static final long MAX_TXT_BYTES = 40L * 1024 * 1024;
+    // The engine supports large media ZIP archives (tested past 90 MiB) while
+    // bounding each entry; keep a higher hard stream cap so valid archives import
+    // and malicious/infinite providers still cannot exhaust memory.
+    private static final long MAX_ZIP_BYTES = 256L * 1024 * 1024;
     private static final String SHORTCUT_WA = "dev.goygoy.app.SHORTCUT_WA";
     private static final String SHORTCUT_FILES = "dev.goygoy.app.SHORTCUT_FILES";
     private static final String SHORTCUT_DEMO = "dev.goygoy.app.SHORTCUT_DEMO";
@@ -306,27 +312,60 @@ public final class MainActivity extends ComponentActivity {
             setIntent(new Intent(this, MainActivity.class));
             transfers.execute(() -> {
                 int count = 0;
+                boolean rejected = false;
                 for (Uri uri : files) {
                     if (closed) return;
                     try {
                         String name = null;
-                        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                            if (c != null && c.moveToFirst()) name = c.getString(0);
+                        long declaredSize = -1L;
+                        try (Cursor c = getContentResolver().query(uri,
+                                new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+                            if (c != null && c.moveToFirst()) {
+                                int nameColumn = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                                if (nameColumn >= 0 && !c.isNull(nameColumn)) name = c.getString(nameColumn);
+                                int sizeColumn = c.getColumnIndex(OpenableColumns.SIZE);
+                                if (sizeColumn >= 0 && !c.isNull(sizeColumn)) declaredSize = c.getLong(sizeColumn);
+                            }
                         }
                         if (name == null) name = uri.getLastPathSegment();
-                        if (name == null || !name.toLowerCase(Locale.ROOT).matches(".+[.](txt|zip)")) continue;
+                        if (name == null) continue;
+                        String lower = name.toLowerCase(Locale.ROOT);
+                        boolean zip = lower.endsWith(".zip");
+                        boolean txt = lower.endsWith(".txt");
+                        if (!zip && !txt) continue;
+                        long limit = zip ? MAX_ZIP_BYTES : MAX_TXT_BYTES;
+                        if (declaredSize > limit) {
+                            String message = zip ? "ZIP dosyası çok büyük." : "Tek bir TXT dosyası en fazla 40 MB olabilir.";
+                            offerError(0, name, message);
+                            notifyUser(message);
+                            rejected = true;
+                            continue;
+                        }
                         InputStream stream = getContentResolver().openInputStream(uri);
                         if (stream != null) {
-                            offer(0, stream, name);
+                            // Never trust the provider's declared size: bound the
+                            // actual stream too (including unknown/negative SIZE).
+                            offer(0, new BoundedInputStream(stream, limit), name);
                             count++;
                         }
                     } catch (Exception ignored) { }
                 }
                 if (count == 0 && files.isEmpty() && text != null && text.toString().contains("\n")) {
-                    offer(0, new ByteArrayInputStream(text.toString().getBytes(StandardCharsets.UTF_8)), "Sohbet.txt");
-                } else if (count == 0) notifyUser("Paylaşımda okunabilir bir TXT veya ZIP bulunamadı.");
+                    byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
+                    if (bytes.length > MAX_TXT_BYTES) {
+                        String message = "Tek bir TXT dosyası en fazla 40 MB olabilir.";
+                        offerError(0, "Sohbet.txt", message);
+                        notifyUser(message);
+                    } else {
+                        offer(0, new BoundedInputStream(new ByteArrayInputStream(bytes), MAX_TXT_BYTES), "Sohbet.txt");
+                    }
+                } else if (count == 0 && !rejected) notifyUser("Paylaşımda okunabilir bir TXT veya ZIP bulunamadı.");
             });
         } catch (RuntimeException e) { notifyUser("Paylaşım açılamadı."); }
+    }
+    private void offerError(int id, String name, String error) {
+        if (closed) return;
+        send(new JSONObject(MapBuilder.create(id, "", name, error)));
     }
     private void offer(int id, InputStream stream, String name) {
         String key = "/local/" + UUID.randomUUID();
@@ -356,6 +395,63 @@ public final class MainActivity extends ComponentActivity {
             map.put("name", name);
             map.put("error", error);
             return map;
+        }
+    }
+    // Caps the bytes read for /local/<uuid> share responses, including streams
+    // with a missing, lying or endlessly growing provider size.
+    private static final class BoundedInputStream extends FilterInputStream {
+        private final long limit;
+        private long count;
+
+        BoundedInputStream(InputStream in, long limit) {
+            super(in);
+            this.limit = limit;
+        }
+
+        private IOException limitExceeded() {
+            return new IOException("Dosya boyut sınırı aşıldı.");
+        }
+
+        @Override public int read() throws IOException {
+            if (count >= limit) {
+                int probe = super.read();
+                if (probe < 0) return -1;
+                throw limitExceeded();
+            }
+            int value = super.read();
+            if (value >= 0) count++;
+            return value;
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (length == 0) return 0;
+            long remaining = limit - count;
+            if (remaining <= 0) {
+                int probe = super.read();
+                if (probe < 0) return -1;
+                throw limitExceeded();
+            }
+            int read = super.read(buffer, offset, (int) Math.min((long) length, remaining));
+            if (read > 0) count += read;
+            return read;
+        }
+
+        @Override public long skip(long amount) throws IOException {
+            if (amount <= 0) return 0;
+            long remaining = limit - count;
+            if (remaining <= 0) {
+                int probe = super.read();
+                if (probe < 0) return 0;
+                throw limitExceeded();
+            }
+            long skipped = super.skip(Math.min(amount, remaining));
+            if (skipped > 0) count += skipped;
+            return skipped;
+        }
+
+        @Override public int available() throws IOException {
+            long remaining = limit - count;
+            return remaining <= 0 ? 0 : (int) Math.min((long) super.available(), remaining);
         }
     }
     private void notifyUser(String text) {

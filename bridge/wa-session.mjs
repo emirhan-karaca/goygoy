@@ -787,6 +787,7 @@ export class WhatsAppSession extends EventEmitter {
       };
       let rec = this.mediaSources.get(mediaSig.id);
       if (!rec) {
+        if (this.mediaSources.size >= 512) this.mediaSources.delete(this.mediaSources.keys().next().value);
         rec = { kind: mediaSig.kind, copies: [cp], thumb: mediaSig.thumb || null, thumbTs: mediaSig.thumb ? ts : 0 };
         this.mediaSources.set(mediaSig.id, rec);
       } else {
@@ -926,7 +927,7 @@ export class WhatsAppSession extends EventEmitter {
       const body = sanitizeBodyForTxt(message.body);
       const line = `[${formatLocalStamp(message.ts)}] ${sender}: ${body}`;
       const kind = message.mediaKind || message.mediaSig?.kind;
-      yield summaryOnly && (kind || message.authored === false)
+      yield summaryOnly
         ? { line, authored: message.authored, media: kind ? { kind, id: message.mediaSig?.id, hasCaption: message.hasCaption } : null }
         : line;
     }
@@ -1044,7 +1045,7 @@ export class WhatsAppSession extends EventEmitter {
         }
         senderCounts.set(name, (senderCounts.get(name) || 0) + 1);
         if (wantedSender && name !== wantedSender) { seq++; continue; }
-        const tokens = Goygoy.searchTokens(m.body);
+        const tokens = m._tokens || (m._tokens = Goygoy.searchTokens(m.body));
         if (!Goygoy.matchSearchTokens(tokens, parsed)) { seq++; continue; }
         hits.push({ ts: m.ts, seq: seq++, chat: chatLabel, sender: name, date: m.localDate, time: formatLocalClock(m.ts), text: m.body });
       }
@@ -1053,8 +1054,9 @@ export class WhatsAppSession extends EventEmitter {
     const senders = [...senderCounts]
       .sort((a, b) => b[1] - a[1] || (a[0] === b[0] ? 0 : a[0] < b[0] ? -1 : 1))
       .map(([name]) => name);
-    const page = hits.slice(off, off + lim).map(({ ts: _ts, seq: _seq, ...hit }) => hit);
-    return { total: hits.length, offset: off, limit: lim, hasMore: off + page.length < hits.length, senders, hits: page };
+    const start = Math.min(off, hits.length);
+    const page = hits.slice(start, start + lim).map(({ ts: _ts, seq: _seq, ...hit }) => hit);
+    return { total: hits.length, offset: start, limit: lim, hasMore: start + page.length < hits.length, senders, hits: page };
   }
 
   async connect(from = defaultYearRange().from) {
